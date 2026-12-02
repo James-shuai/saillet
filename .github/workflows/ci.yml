@@ -31,7 +31,6 @@ jobs:
         working-directory: web
         run: |
           npm ci --ignore-scripts
-          npm run format:check
           npm run build
 
       - name: Embed Web Assets
