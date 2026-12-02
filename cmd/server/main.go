@@ -233,7 +233,7 @@ func run() error {
 	if recoveryError != nil {
 		return recoveryError
 	}
-	publicURL := env("SAILLET_PUBLIC_URL", "http://localhost:8080")
+	publicURL := env("SAILLET_PUBLIC_URL", "http://localhost:8688")
 	router, e := transport.New(db, data, publicURL)
 	if e != nil {
 		return e
@@ -281,7 +281,7 @@ func run() error {
 			}
 		}
 	}()
-	server := &http.Server{Addr: env("SAILLET_ADDR", "127.0.0.1:8080"), Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Minute, WriteTimeout: 10 * time.Minute, IdleTimeout: 60 * time.Second}
+	server := &http.Server{Addr: env("SAILLET_ADDR", "127.0.0.1:8688"), Handler: router, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Minute, WriteTimeout: 10 * time.Minute, IdleTimeout: 60 * time.Second}
 	shutdownDone := make(chan struct{})
 	go func() {
 		defer close(shutdownDone)

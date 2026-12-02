@@ -162,19 +162,19 @@ SAILLET_ADMIN_PASSWORD="ChangeMe-StrongPass-2026" make init-admin
 # 3. 编译单二进制产物（可选：生成 ./bin/saillet、./bin/saillet-runner、./bin/saillet-agent）
 make build runner agent
 
-# 4. 启动控制面服务（默认监听 http://127.0.0.1:8080）
+# 4. 启动控制面服务（默认监听 http://127.0.0.1:8688）
 make run
 ```
 启动后访问：
-- **实际控制台**：`http://127.0.0.1:8080`
-- **交互式设计预览**：`http://127.0.0.1:8080/demo`
+- **实际控制台**：`http://127.0.0.1:8688`
+- **交互式设计预览**：`http://127.0.0.1:8688/demo`
 
 **前后端分离热更新联调模式**：
 ```sh
 # 终端 1：启动后端控制面并放行 Vite 开发源站
 make dev            # 等价于 SAILLET_PUBLIC_URL=http://localhost:5173 sh scripts/project-env.sh go run ./cmd/server serve
 
-# 终端 2：启动前端 Vite Dev Server（代理后端 API 到 127.0.0.1:8080）
+# 终端 2：启动前端 Vite Dev Server（代理后端 API 到 127.0.0.1:8688）
 cd web && sh ../scripts/project-env.sh npm run dev
 # 访问 http://localhost:5173
 ```
@@ -190,7 +190,7 @@ cd web && sh ../scripts/project-env.sh npm run dev
 flowchart LR
     User["研发与运维浏览器 / Git CLI / Docker CLI"] -->|"HTTPS / SSE / OCI /v2/"| Proxy["HTTPS 反向代理 (Nginx, TLS 终结)"]
     User -->|"Git SSH (:2222)"| Server["saillet 控制面"]
-    Proxy -->|"HTTP + 无缓冲 SSE (:8080)"| Server
+    Proxy -->|"HTTP + 无缓冲 SSE (:8688)"| Server
     Server -->|"SQL / 事务 (TCP 5432)"| PG["PostgreSQL 16"]
     Server -->|"OCI 上游代理"| Zot["Zot OCI Registry (:5000)"]
     Runner["独立构建节点: saillet-runner + BuildKit + Trivy"] -->|"TLS 1.3 mTLS (SAILLET_RUNNER_ADDR)"| Server
@@ -232,8 +232,8 @@ flowchart LR
 #### 基础核心与数据库
 | 环境变量 | 默认值 | 说明与约束 |
 | --- | --- | --- |
-| `SAILLET_ADDR` | `127.0.0.1:8080` | HTTP 主控制面与 Web 控制台监听地址；生产放开给前置反代时可设 `0.0.0.0:8080` |
-| `SAILLET_PUBLIC_URL` | `http://localhost:8080` | 控制面外部访问基准 URL（不得带末尾 `/`）；**用于 CSRF Origin 校验及回调/命令拼接，非回环（非 `localhost`/`127.0.0.1`）地址必须使用 `https://`** |
+| `SAILLET_ADDR` | `127.0.0.1:8688` | HTTP 主控制面与 Web 控制台监听地址；生产放开给前置反代时可设 `0.0.0.0:8688` |
+| `SAILLET_PUBLIC_URL` | `http://localhost:8688` | 控制面外部访问基准 URL（不得带末尾 `/`）；**用于 CSRF Origin 校验及回调/命令拼接，非回环（非 `localhost`/`127.0.0.1`）地址必须使用 `https://`** |
 | `SAILLET_DATA_DIR` | `./data` | 平台持久化数据根目录（含内置 Git 仓库、SQLite DB、构建制品、缓存与默认 `keys/`） |
 | `SAILLET_DB_DRIVER` | `sqlite` | 数据库驱动：`sqlite` 或 `postgres` |
 | `SAILLET_DB_DSN` | `<DATA_DIR>/saillet.db` | 数据库连接串；PostgreSQL 示例：`postgres://user:pass@host:5432/saillet?sslmode=disable` |
@@ -314,7 +314,7 @@ server {
     client_max_body_size 300m;
 
     location / {
-        proxy_pass http://127.0.0.1:8080;
+        proxy_pass http://127.0.0.1:8688;
         proxy_http_version 1.1;
 
         proxy_set_header Host              $host;
@@ -767,7 +767,7 @@ flowchart LR
    - 点击右上角头像 → **`个人访问令牌与 SSH 公钥`**，签发绑定 `demo-mall`、范围选择 `git:write` 的 PAT（妥善保存生成的 `slt_...` 字符串）。
 2. **创建内置 Git 仓库并推送业务源码**：
    - 进入 **「研发交付 → 代码仓库」** 点击 **`新建内置仓库`**（如 `order-svc`），等待进度条初始化完成。
-   - 在本机使用 `git clone http://127.0.0.1:8080/git/demo-mall/order-svc.git`（输入用户名与 `slt_...` PAT）并提交包含 `Dockerfile`（监听 `8080` 端口及 `/healthz`）的业务代码后推送至 `main`。
+   - 在本机使用 `git clone http://127.0.0.1:8688/git/demo-mall/order-svc.git`（输入用户名与 `slt_...` PAT）并提交包含 `Dockerfile`（监听 `8080` 端口及 `/healthz`）的业务代码后推送至 `main`。
 3. **建立镜像仓库并推送受治理镜像**：
    - 确认控制面已配置 `SAILLET_OCI_UPSTREAM_URL`（如 `http://127.0.0.1:5000`）。在 **「研发交付 → 镜像中心」** 点击 **`新建仓库`**（名称 `order-svc`）。
    - 使用 Saillet **「研发交付 → 流水线」** 配置 Runner 自动构建（或在本地使用 BuildKit 构建推送时**务必带上 `,oci-mediatypes=true`**）：

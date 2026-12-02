@@ -121,12 +121,12 @@ make setup
 # 2. Initialize the one-time local administrator account (prints a generated password once)
 make init-admin
 
-# 3. Start the Saillet Control Plane (listens on http://127.0.0.1:8080)
+# 3. Start the Saillet Control Plane (listens on http://127.0.0.1:8688)
 make run
 ```
 
-- Open `http://127.0.0.1:8080` and sign in with the printed one-time password (you will immediately be prompted to set a 12–128 character password).
-- Visit `http://127.0.0.1:8080/demo` at any time for unauthenticated UI previewing.
+- Open `http://127.0.0.1:8688` and sign in with the printed one-time password (you will immediately be prompted to set a 12–128 character password).
+- Visit `http://127.0.0.1:8688/demo` at any time for unauthenticated UI previewing.
 - **Frontend Hot-Reload Development**:
   ```sh
   # Terminal 1: Control Plane configured for Vite dev origin
@@ -202,8 +202,8 @@ Reference deployment templates live in [`deploy/compose.yaml`](../deploy/compose
 
 | Category | Variable | Default | Purpose & Validation Rules |
 | :--- | :--- | :--- | :--- |
-| **Core & DB** | `SAILLET_ADDR` | `127.0.0.1:8080` | HTTP bind address for Web Console, API, Smart HTTP Git, `/downloads/saillet-agent`, and `/v2/` OCI gateway. |
-| **Core & DB** | `SAILLET_PUBLIC_URL` | `http://localhost:8080` | External origin without trailing slash. Non-loopback hosts **must** use `https://`. Used for CSRF `Origin` checks and OCI Bearer realm URLs. |
+| **Core & DB** | `SAILLET_ADDR` | `127.0.0.1:8688` | HTTP bind address for Web Console, API, Smart HTTP Git, `/downloads/saillet-agent`, and `/v2/` OCI gateway. |
+| **Core & DB** | `SAILLET_PUBLIC_URL` | `http://localhost:8688` | External origin without trailing slash. Non-loopback hosts **must** use `https://`. Used for CSRF `Origin` checks and OCI Bearer realm URLs. |
 | **Core & DB** | `SAILLET_DATA_DIR` | `./data` | Root directory for SQLite DB, bare Git repos, source snapshots, artifacts, backups, and default `keys/`. |
 | **Core & DB** | `SAILLET_DB_DRIVER` | `sqlite` | Database driver: `sqlite` (WAL + CGO) or `postgres` (PostgreSQL 16+). |
 | **Core & DB** | `SAILLET_DB_DSN` | `<SAILLET_DATA_DIR>/saillet.db` | SQLite file path or PostgreSQL connection DSN. |
@@ -261,7 +261,7 @@ server {
     client_max_body_size 300m;
 
     location / {
-        proxy_pass http://127.0.0.1:8080;
+        proxy_pass http://127.0.0.1:8688;
 
         # Mandatory for real-time SSE pod logs and streaming Git/OCI transfers
         proxy_http_version 1.1;
@@ -789,7 +789,7 @@ Follow this verified path to go from a fresh Saillet instance to a running Kuber
    - Open the top-right User Avatar menu → **`Access Tokens & SSH Keys`**. Create a PAT with **`Allow Push (Git Write)`** (`git:write`) for `Order Center` and copy the `slt_...` token (and/or add your `~/.ssh/id_ed25519.pub` under **SSH Public Keys**).
    - Navigate to **`Repositories`** → **`New Built-in Repo`** → enter `order-api`. Once status becomes `Ready`, click `order-api` to copy the clone URL:
      ```sh
-     git clone http://127.0.0.1:8080/git/order-center/order-api.git
+     git clone http://127.0.0.1:8688/git/order-center/order-api.git
      cd order-api
      # Add your service code + Dockerfile, commit, and push using username + PAT
      git push -u origin main
@@ -802,7 +802,7 @@ Follow this verified path to go from a fresh Saillet instance to a running Kuber
        --frontend dockerfile.v0 \
        --local context=. \
        --local dockerfile=. \
-       --output type=image,name=127.0.0.1:8080/order-center/order-api:v1.0.0,push=true,oci-mediatypes=true
+       --output type=image,name=127.0.0.1:8688/order-center/order-api:v1.0.0,push=true,oci-mediatypes=true
      ```
    - *(Optional)* Under **`Registry -> Security Scans & PDF`**, click **`Run Manual Scan`** on `v1.0.0` (`auto` or `offline_builtin`), inspect CVE findings, and click **`PDF (EN)`** to download the audit PDF report.
 5. **Import a K3s / Kubernetes Cluster & Inspect Live**:

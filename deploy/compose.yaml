@@ -61,7 +61,7 @@ services:
       - saillet_data:/var/lib/saillet
       - ${SAILLET_SECRETS_DIR:-/etc/saillet/keys}:/etc/saillet/keys:ro
     ports:
-      - "${SAILLET_HTTP_BIND:-127.0.0.1:8080}:8080"
+      - "${SAILLET_HTTP_BIND:-127.0.0.1:8688}:8080"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"]
       interval: 15s

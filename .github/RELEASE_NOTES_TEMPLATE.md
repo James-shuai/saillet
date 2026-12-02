@@ -14,7 +14,7 @@ docker compose up -d
 docker compose logs saillet   # read the one-time generated admin password
 ```
 
-Open `http://localhost:8080` (or `http://localhost:8080/demo` for a zero-login preview). Set `SAILLET_IMAGE=ghcr.io/james-shuai/saillet:__VERSION__` to pull from GHCR instead of Docker Hub.
+Open `http://localhost:8688` (or `http://localhost:8688/demo` for a zero-login preview). Set `SAILLET_IMAGE=ghcr.io/james-shuai/saillet:__VERSION__` to pull from GHCR instead of Docker Hub.
 
 ### Container Images (`linux/amd64`, `linux/arm64`)
 
@@ -47,6 +47,6 @@ docker compose up -d
 docker compose logs saillet   # 查看首次自动生成的管理员一次性密码
 ```
 
-访问 `http://localhost:8080` 登录控制台，或访问 `http://localhost:8080/demo` 免登录体验预览模式。
+访问 `http://localhost:8688` 登录控制台，或访问 `http://localhost:8688/demo` 免登录体验预览模式。
 
 </details>

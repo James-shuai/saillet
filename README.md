@@ -11,7 +11,7 @@
 
 **Saillet** (pronounced **Sail-let**, Chinese product name **轻帆**) is a unified, security-first DevSecOps and Application Delivery platform built in Go and Vue 3. It brings private Git hosting, Merge Requests, DAG CI pipelines, an OCI `/v2/` governance gateway, encrypted configuration & secret management, Docker/Kubernetes delivery, node telemetry & alerting, and verifiable backup/offline workflows into **three statically compiled Go binaries** with an **embedded web console**.
 
-📖 **Operations & User Manual**: [English](./docs/OPERATIONS_MANUAL.md) | [简体中文](./docs/OPERATIONS_MANUAL.zh-CN.md)
+📖 **[Detailed Documentation & Operations Manual](./docs/OPERATIONS_MANUAL.md)**
 
 ---
 
@@ -45,8 +45,8 @@ docker compose up -d
 docker compose logs saillet
 ```
 
-- **Sign in**: Open `http://localhost:8080` with username `admin` and the one-time password printed in the logs (first login requires setting a new password).
-- **Zero-Login Preview**: Visit `http://localhost:8080/demo` to explore the full console in browser preview mode.
+- **Sign in**: Open `http://localhost:8688` with username `admin` and the one-time password printed in the logs (first login requires setting a new password).
+- **Zero-Login Preview**: Visit `http://localhost:8688/demo` to explore the full console in browser preview mode.
 - **Usage Guide**: See the [Operations & User Manual](./docs/OPERATIONS_MANUAL.md) for projects, Git, pipelines, OCI registry, Kubernetes/Docker delivery, and Runner/Agent enrollment.
 
 ### Common Docker Compose Environment Variables
@@ -54,9 +54,9 @@ docker compose logs saillet
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `SAILLET_IMAGE` | `jamesshuai/saillet:v0.1.0` | Control plane image (`ghcr.io/james-shuai/saillet:v0.1.0` to pull from GHCR instead) |
-| `SAILLET_HTTP_PORT` | `8080` | Host port mapped to the Web console, REST API, Smart HTTP Git & `/v2/` gateway |
+| `SAILLET_HTTP_PORT` | `8688` | Host port mapped to the Web console, REST API, Smart HTTP Git & `/v2/` gateway |
 | `SAILLET_SSH_PORT` | `2222` | Host port mapped to the built-in Git SSH server |
-| `SAILLET_PUBLIC_URL` | `http://localhost:8080` | External origin URL (set to your `https://...` domain behind a reverse proxy) |
+| `SAILLET_PUBLIC_URL` | `http://localhost:8688` | External origin URL (set to your `https://...` domain behind a reverse proxy) |
 | `SAILLET_ADMIN_USERNAME` | `admin` | Initial administrator username created on first boot |
 | `SAILLET_ADMIN_PASSWORD` | *(auto-generated once)* | Optional initial password (12–128 chars); printed once in logs if left empty |
 
@@ -222,12 +222,12 @@ make setup
 # 2. Initialize the one-time local administrator account (prints a one-time password once)
 make init-admin
 
-# 3. Start the Saillet control plane (http://127.0.0.1:8080)
+# 3. Start the Saillet control plane (http://127.0.0.1:8688)
 make run
 ```
 
-- Open `http://127.0.0.1:8080` and sign in (first login requires changing the generated password).
-- **UI Design Preview (No Login Required)**: Visit `http://127.0.0.1:8080/demo` to explore all console workspaces in browser-only mock mode.
+- Open `http://127.0.0.1:8688` and sign in (first login requires changing the generated password).
+- **UI Design Preview (No Login Required)**: Visit `http://127.0.0.1:8688/demo` to explore all console workspaces in browser-only mock mode.
 - **Frontend Hot-Reload Development**: Run `make dev` in terminal 1 and `cd web && sh ../scripts/project-env.sh npm run dev` in terminal 2, then open `http://localhost:5173`.
 
 ### Option B: Multi-Host Production Topology
@@ -264,8 +264,8 @@ A clean multi-host deployment separates the **Control Plane + PostgreSQL 16 + Zo
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `SAILLET_ADDR` | `127.0.0.1:8080` | HTTP bind address for Web Console, API, Smart HTTP Git, and `/v2/` OCI Gateway |
-| `SAILLET_PUBLIC_URL` | `http://localhost:8080` | External origin (no trailing slash; HTTPS required for non-loopback) |
+| `SAILLET_ADDR` | `127.0.0.1:8688` | HTTP bind address for Web Console, API, Smart HTTP Git, and `/v2/` OCI Gateway |
+| `SAILLET_PUBLIC_URL` | `http://localhost:8688` | External origin (no trailing slash; HTTPS required for non-loopback) |
 | `SAILLET_DATA_DIR` | `./data` | Root directory for SQLite DB, bare Git repos, source snapshots, artifacts, and default `keys/` |
 | `SAILLET_DB_DRIVER` | `sqlite` | Database driver (`sqlite` or `postgres`) |
 | `SAILLET_DB_DSN` | `<SAILLET_DATA_DIR>/saillet.db` | SQLite file path or PostgreSQL DSN (inject via restricted env file) |

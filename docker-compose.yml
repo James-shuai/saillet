@@ -2,7 +2,7 @@
 # Usage:
 #   docker compose up -d
 #   docker compose logs saillet   # check generated one-time admin password on first boot
-#   Open http://localhost:8080 (or http://localhost:8080/demo for zero-login preview)
+#   Open http://localhost:8688 (or http://localhost:8688/demo for zero-login preview)
 
 services:
   saillet:
@@ -15,14 +15,14 @@ services:
       - no-new-privileges:true
     environment:
       SAILLET_ADDR: 0.0.0.0:8080
-      SAILLET_PUBLIC_URL: ${SAILLET_PUBLIC_URL:-http://localhost:8080}
+      SAILLET_PUBLIC_URL: ${SAILLET_PUBLIC_URL:-http://localhost:8688}
       SAILLET_DATA_DIR: /var/lib/saillet
       SAILLET_GIT_SSH_ADDR: :2222
       SAILLET_AUTO_INIT: "1"
       SAILLET_ADMIN_USERNAME: ${SAILLET_ADMIN_USERNAME:-admin}
       SAILLET_ADMIN_PASSWORD: ${SAILLET_ADMIN_PASSWORD:-}
     ports:
-      - "${SAILLET_HTTP_PORT:-8080}:8080"
+      - "${SAILLET_HTTP_PORT:-8688}:8080"
       - "${SAILLET_SSH_PORT:-2222}:2222"
     volumes:
       - saillet_data:/var/lib/saillet

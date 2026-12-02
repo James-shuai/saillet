@@ -11,7 +11,7 @@
 
 **Saillet（音译接近“赛利特”，中文产品名：轻帆）** 是一个基于 Go 与 Vue 3 构建的一体化、安全优先 DevSecOps 与应用交付平台。它将私有 Git 托管、合并请求（MR）、DAG CI 流水线、OCI `/v2/` 治理网关、加密配置与机密库、Docker/Kubernetes 应用发布、节点监控告警以及可校验备份/离线交付，整合进 **3 个静态编译 Go 二进制文件** 与 **内嵌 Web 控制台** 中。
 
-📖 **平台详细操作手册**：[简体中文](./docs/OPERATIONS_MANUAL.zh-CN.md) | [English](./docs/OPERATIONS_MANUAL.md)
+📖 **[详细文档与平台操作手册](./docs/OPERATIONS_MANUAL.zh-CN.md)**
 
 ---
 
@@ -45,8 +45,8 @@ docker compose up -d
 docker compose logs saillet
 ```
 
-- **登录控制台**：浏览器访问 `http://localhost:8080`，使用用户名 `admin` 与日志中打印的一次性密码登录（首次登录强制修改密码）。
-- **免登录体验**：访问 `http://localhost:8080/demo` 可直接体验全部控制台界面（浏览器示例数据）。
+- **登录控制台**：浏览器访问 `http://localhost:8688`，使用用户名 `admin` 与日志中打印的一次性密码登录（首次登录强制修改密码）。
+- **免登录体验**：访问 `http://localhost:8688/demo` 可直接体验全部控制台界面（浏览器示例数据）。
 - **完整使用教程**：登录后的项目创建、Git 托管、流水线构建、镜像扫描及 Kubernetes/Docker 发布步骤请参考 [平台详细操作手册](./docs/OPERATIONS_MANUAL.zh-CN.md)。
 
 ### 常用 Docker Compose 环境变量
@@ -54,9 +54,9 @@ docker compose logs saillet
 | 环境变量 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `SAILLET_IMAGE` | `jamesshuai/saillet:v0.1.0` | 控制面镜像地址（改为 `ghcr.io/james-shuai/saillet:v0.1.0` 可切换为 GHCR） |
-| `SAILLET_HTTP_PORT` | `8080` | 宿主机映射的 Web 控制台、API、Git HTTP 与 `/v2/` 端口 |
+| `SAILLET_HTTP_PORT` | `8688` | 宿主机映射的 Web 控制台、API、Git HTTP 与 `/v2/` 端口 |
 | `SAILLET_SSH_PORT` | `2222` | 宿主机映射的内置 Git SSH 端口 |
-| `SAILLET_PUBLIC_URL` | `http://localhost:8080` | 对外访问 Origin（配置 HTTPS 反向代理后需同步改写为 `https://...` 域名） |
+| `SAILLET_PUBLIC_URL` | `http://localhost:8688` | 对外访问 Origin（配置 HTTPS 反向代理后需同步改写为 `https://...` 域名） |
 | `SAILLET_ADMIN_USERNAME` | `admin` | 首次启动初始化的管理员用户名 |
 | `SAILLET_ADMIN_PASSWORD` | *(首次自动生成)* | 可选预设初始密码（12–128 位）；留空则在首次启动日志中随机生成并打印一次 |
 
@@ -220,12 +220,12 @@ make setup
 # 2. 初始化唯一管理员账号（一次性随机密码仅在终端打印一次）
 make init-admin
 
-# 3. 启动 Saillet 控制面（默认监听 http://127.0.0.1:8080）
+# 3. 启动 Saillet 控制面（默认监听 http://127.0.0.1:8688）
 make run
 ```
 
-- 浏览器访问 `http://127.0.0.1:8080` 登录（首次登录强制修改初始密码）。
-- **界面交互预览（免登录）**：访问 `http://127.0.0.1:8080/demo` 即可体验完整控制台视图（纯浏览器示例数据，不操作真实环境）。
+- 浏览器访问 `http://127.0.0.1:8688` 登录（首次登录强制修改初始密码）。
+- **界面交互预览（免登录）**：访问 `http://127.0.0.1:8688/demo` 即可体验完整控制台视图（纯浏览器示例数据，不操作真实环境）。
 - **前端热更新开发**：终端 1 运行 `make dev`，终端 2 运行 `cd web && sh ../scripts/project-env.sh npm run dev`，随后访问 `http://localhost:5173`。
 
 ### 方案 B：多主机生产拓扑部署
@@ -262,8 +262,8 @@ make run
 
 | 环境变量 | 默认值 | 用途说明 |
 | :--- | :--- | :--- |
-| `SAILLET_ADDR` | `127.0.0.1:8080` | Web 控制台、API、Smart HTTP Git 与 `/v2/` OCI 网关监听地址 |
-| `SAILLET_PUBLIC_URL` | `http://localhost:8080` | 对外访问 Origin（无末尾斜线；非 loopback 地址强制 HTTPS） |
+| `SAILLET_ADDR` | `127.0.0.1:8688` | Web 控制台、API、Smart HTTP Git 与 `/v2/` OCI 网关监听地址 |
+| `SAILLET_PUBLIC_URL` | `http://localhost:8688` | 对外访问 Origin（无末尾斜线；非 loopback 地址强制 HTTPS） |
 | `SAILLET_DATA_DIR` | `./data` | SQLite 数据文件、Git 裸仓库、源码快照、制品与默认 `keys/` 目录 |
 | `SAILLET_DB_DRIVER` | `sqlite` | 数据库驱动（`sqlite` 或 `postgres`） |
 | `SAILLET_DB_DSN` | `<SAILLET_DATA_DIR>/saillet.db` | SQLite 文件路径或 PostgreSQL 连接串（通过受限环境文件注入） |
