@@ -1,0 +1,37 @@
+[Unit]
+Description=Saillet Node Host Agent
+Documentation=https://github.com/saillet/saillet
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=saillet-agent
+Group=saillet-agent
+EnvironmentFile=/etc/saillet/agent.env
+WorkingDirectory=/var/lib/saillet-agent
+# Standalone agent binary is pending implementation; keep unit hardened and explicit.
+ExecStart=/usr/local/bin/saillet-agent -config /etc/saillet/agent.json
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/lib/saillet-agent
+ReadOnlyPaths=/etc/saillet
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,27 @@
+/data/
+/bin/
+/.cache/
+web/node_modules/
+web/dist/
+coverage.out
+
+# Local secrets & database files
+.env
+.env.*
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.pem
+*.key
+
+# IDE & OS metadata
+.idea/
+.vscode/
+.DS_Store
+*.swp
+*.swo
+
+# Python bytecode
+__pycache__/
+*.py[cod]

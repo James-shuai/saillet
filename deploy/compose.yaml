@@ -1,0 +1,97 @@
+# Saillet reference Docker Compose topology (development / pre-integration template).
+# See deploy/versions.lock.yaml and deploy/release-status.json: external container
+# digests are pending integration verification and must be pinned before production use.
+
+services:
+  postgres:
+    image: ${SAILLET_POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: ${SAILLET_POSTGRES_DB:-saillet}
+      POSTGRES_USER: ${SAILLET_POSTGRES_USER:-saillet}
+      POSTGRES_PASSWORD: ${SAILLET_POSTGRES_PASSWORD:?SAILLET_POSTGRES_PASSWORD must be set}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SAILLET_POSTGRES_USER:-saillet} -d ${SAILLET_POSTGRES_DB:-saillet}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - saillet_internal
+
+  zot:
+    image: ${SAILLET_ZOT_IMAGE:-ghcr.io/project-zot/zot-linux-amd64:v2.1.23}
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - zot_data:/var/lib/registry
+      - ${SAILLET_ZOT_CONFIG_FILE:-./zot-config.json}:/etc/zot/config.json:ro
+    ports:
+      - "${SAILLET_ZOT_BIND:-127.0.0.1:5000}:5000"
+    networks:
+      - saillet_internal
+
+  saillet:
+    image: ${SAILLET_SERVER_IMAGE:-saillet-server:local}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      zot:
+        condition: service_started
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      SAILLET_ADDR: ${SAILLET_ADDR:-0.0.0.0:8080}
+      SAILLET_PUBLIC_URL: ${SAILLET_PUBLIC_URL:-https://platform.example.com}
+      SAILLET_DB_DRIVER: postgres
+      SAILLET_DB_DSN: postgres://${SAILLET_POSTGRES_USER:-saillet}:${SAILLET_POSTGRES_PASSWORD:?SAILLET_POSTGRES_PASSWORD must be set}@postgres:5432/${SAILLET_POSTGRES_DB:-saillet}?sslmode=${SAILLET_POSTGRES_SSLMODE:-disable}
+      SAILLET_DATA_DIR: /var/lib/saillet
+      SAILLET_MASTER_KEY_FILE: ${SAILLET_MASTER_KEY_FILE:-/etc/saillet/keys/master-keyring.json}
+      SAILLET_OCI_UPSTREAM_URL: ${SAILLET_OCI_UPSTREAM_URL:-http://zot:5000}
+      SAILLET_RUNNER_ADDR: ${SAILLET_RUNNER_ADDR:-}
+      SAILLET_RUNNER_LEASES_ENABLED: ${SAILLET_RUNNER_LEASES_ENABLED:-0}
+      SAILLET_OFFLINE_PUBLIC_KEY_FILE: ${SAILLET_OFFLINE_PUBLIC_KEY_FILE:-/etc/saillet/offline-signing-pub.pem}
+    volumes:
+      - saillet_data:/var/lib/saillet
+      - ${SAILLET_SECRETS_DIR:-/etc/saillet/keys}:/etc/saillet/keys:ro
+    ports:
+      - "${SAILLET_HTTP_BIND:-127.0.0.1:8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - saillet_internal
+
+  saillet-runner:
+    profiles:
+      - runner
+    image: ${SAILLET_RUNNER_IMAGE:-saillet-runner:local}
+    restart: unless-stopped
+    depends_on:
+      saillet:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    command: ["-config", "/etc/saillet/runner.json"]
+    volumes:
+      - runner_work:/var/lib/saillet-runner
+      - ${SAILLET_RUNNER_CONFIG_FILE:-/etc/saillet/runner.json}:/etc/saillet/runner.json:ro
+    networks:
+      - saillet_internal
+
+volumes:
+  postgres_data:
+  zot_data:
+  saillet_data:
+  runner_work:
+
+networks:
+  saillet_internal:
+    driver: bridge

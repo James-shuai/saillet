@@ -1,0 +1,60 @@
+# Saillet reference configuration schema (for documentation; runtime uses SAILLET_* environment variables).
+# Secrets must never be committed here; use local 0600 file references or environment injection.
+
+public_url: https://platform.example.com
+registry_url: https://registry.example.com
+
+database:
+  driver: postgres
+  dsn_secret_ref: /etc/saillet/secrets/database-dsn
+
+data_dirs:
+  root: /var/lib/saillet
+  git_repos: /var/lib/saillet/git/repos
+  runner_sources: /var/lib/saillet/runner-sources
+  artifacts: /var/lib/saillet/artifacts
+  backups: /var/lib/saillet/backups
+  offline: /var/lib/saillet/offline
+
+tls:
+  certificate_ref: /etc/saillet/tls/server.pem
+  key_ref: /etc/saillet/tls/server-key.pem
+  ca_refs:
+    - /etc/saillet/tls/ca-bundle.pem
+
+master_key_ref: /etc/saillet/keys/master-keyring.json
+
+agent:
+  ca_ref: /etc/saillet/agent/ca.pem
+
+runner:
+  registration_policy: pre_registered_pool_only
+  ca_ref: /etc/saillet/keys/runner-ca/ca.pem
+
+quotas:
+  default_project_registry_bytes: 10737418240
+  enforcement: enabled_for_oci_gateway
+
+retention:
+  rollback_versions: 15
+  max_age_days: 30
+
+lease:
+  duration_seconds: 60
+  heartbeat_seconds: 15
+
+backup:
+  dir: /var/lib/saillet/backups
+  exclude_keys: true
+  schedule_cron: "0 2 * * *"
+  retention_count: 14
+
+offline:
+  dir: /var/lib/saillet/offline
+  trusted_public_key_ref: /etc/saillet/keys/offline-signing-pub.pem
+  sources: []
+
+trusted_provider_endpoints: []
+
+audit:
+  retention_days: 180

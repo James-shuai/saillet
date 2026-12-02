@@ -1,0 +1,52 @@
+syntax = "proto3";
+package saillet.platform.v1;
+option go_package = "saillet/api/generated/platform/v1;platformv1";
+import "google/protobuf/timestamp.proto";
+
+// gRPC contract draft only; no Agent or Runner gRPC service is exposed.
+// The HTTP API currently persists versioned pipeline definitions and queued runs.
+// Runner identity enrollment/renewal/confirmation currently uses an optional separate
+// trusted-TLS HTTPS JSON listener (/runner/v1/*), documented in OpenAPI.
+// Opt-in HTTPS claim/heartbeat/release routes reserve unexecuted queued jobs only:
+// execution_permitted is always false and Runs remain pending; an optional trusted
+// Runner source confirmation can complete the checkout data step only.
+// Separately enabled HTTPS source-snapshots routes hand off bounded immutable
+// internal-repository archive chunks with current mTLS + lease proof per request.
+// Snapshot ready alone is not checkout completion; /runner/v1/checkout/complete
+// optionally confirms source verification. No reusable source credential is issued.
+// The separate opt-in HTTPS build-input protocol reserves data and hands off
+// a previously confirmed source snapshot; execution_permitted remains false.
+// These gRPC RPCs are NOT implemented; no BuildKit or build-result submission is accepted.
+// These messages are a future contract and must not be treated as callable APIs.
+service AgentService {
+  rpc Enroll(EnrollRequest) returns (CertificateResponse);
+  rpc RenewCertificate(RenewRequest) returns (CertificateResponse);
+  rpc Connect(stream AgentMessage) returns (stream ControlMessage);
+  rpc ReportMetrics(MetricsRequest) returns (Ack);
+  rpc ReportOperationResult(OperationResult) returns (Ack);
+}
+// Future authenticated mTLS gRPC service. Current HTTPS identity endpoints do not
+// implement these RPCs. HTTPS reservations do not authorize starting user code.
+// JobLease and CompleteJob below describe future execution, not the current JSON contract.
+service RunnerService {
+  rpc Enroll(EnrollRequest) returns (CertificateResponse);
+  rpc ClaimJob(ClaimJobRequest) returns (JobLease);
+  rpc Heartbeat(HeartbeatRequest) returns (JobLease);
+  rpc CompleteJob(CompleteJobRequest) returns (Ack);
+}
+message EnrollRequest { string bootstrap_token = 1; bytes csr_pem = 2; string architecture = 3; string os = 4; string key_fingerprint = 5; }
+message RenewRequest { bytes csr_pem = 1; string operation_id = 2; string proof = 3; }
+message CertificateResponse { string identity_id = 1; bytes certificate_pem = 2; bytes ca_pem = 3; string operation_id = 4; google.protobuf.Timestamp expires_at = 5; }
+message Ack { uint64 sequence = 1; string operation_id = 2; bool accepted = 3; }
+enum Action { ACTION_UNSPECIFIED = 0; ACTION_DOCKER_APPLY = 1; ACTION_DOCKER_STOP = 2; ACTION_NODE_CORDON = 3; ACTION_NODE_DRAIN = 4; ACTION_INSTALL = 5; ACTION_ROTATE_CERTIFICATE = 6; }
+message Command { string operation_id = 1; string node_id = 2; string cluster_id = 3; Action action = 4; string project_id = 5; string team_id = 6; string environment_id = 7; uint64 generation = 8; google.protobuf.Timestamp deadline = 9; string idempotency_key = 10; string payload_hash = 11; bytes typed_payload = 12; uint64 policy_revision = 13; }
+message AgentMessage { string identity_id = 1; uint64 sequence = 2; oneof content { Ack ack = 3; OperationResult result = 4; } }
+message ControlMessage { uint64 sequence = 1; oneof content { Command command = 2; Ack ack = 3; } }
+message OperationResult { string operation_id = 1; string node_id = 2; uint64 generation = 3; string status = 4; string stage = 5; string evidence_ref = 6; string payload_hash = 7; }
+message Sample { string node_id = 1; uint64 sequence = 2; google.protobuf.Timestamp sampled_at = 3; optional double cpu_percent = 4; optional uint64 memory_used_bytes = 5; optional uint64 disk_used_bytes = 6; }
+message MetricsRequest { repeated Sample samples = 1; }
+message ClaimJobRequest { string architecture = 1; uint32 free_slots = 2; }
+// Future execution lease; not the current HTTP RunnerLease reservation schema.
+message JobLease { string job_id = 1; string run_id = 2; string step_id = 3; uint32 attempt = 4; uint64 generation = 5; string input_hash = 6; google.protobuf.Timestamp lease_expires_at = 7; string task_ticket = 8; string source_artifact_id = 9; }
+message HeartbeatRequest { string job_id = 1; uint32 attempt = 2; uint64 generation = 3; string task_ticket = 4; }
+message CompleteJobRequest { string job_id = 1; uint32 attempt = 2; uint64 generation = 3; string input_hash = 4; string task_ticket = 5; string artifact_id = 6; string artifact_sha256 = 7; uint64 artifact_size = 8; string result = 9; }

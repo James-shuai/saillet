@@ -1,0 +1,38 @@
+schema_version: 1
+release_status: development_only
+components:
+  go:
+    version: "1.27.4"
+    architecture: darwin-arm64
+    source: https://go.dev/dl/
+    license: BSD-3-Clause
+    verification: local_compilation_and_tests
+  node:
+    version: "24.14.1"
+    source: https://nodejs.org/
+    license: MIT
+  git:
+    version: "2.53.0"
+    source: https://git-scm.com/
+    license: GPL-2.0-only
+    verification: native_bare_repository_recovery_test
+  frontend:
+    lockfile: web/package-lock.json
+    sha256: 5d741eedd3f07966101049aa6898068bbbb1682b7ef8442642ff27162ee7b8e6
+    integrity: npm_lockfile_per_package_sha512
+  backend:
+    lockfile: go.sum
+    sha256: fb7356d16aedd45dfc44a2239b15196d78553109e403507e514aa11a797e19a3
+    integrity: go_module_h1_checksums
+external_components:
+  # Pending entries deliberately have no invented checksum/digest/version.
+  postgres: {target_major: "16", version: null, digest: null, status: pending_integration}
+  zot: {initial_baseline: "2.1.23", digest: null, status: pending_integration}
+  buildkit: {version: null, digest: null, status: pending_integration}
+  docker: {version: null, digest: null, status: pending_integration}
+  k3s: {version: null, digest: null, status: pending_integration}
+  kubernetes: {version: null, digest: null, status: pending_integration}
+  calico: {version: null, digest: null, status: pending_integration}
+  traefik: {version: null, digest: null, status: pending_integration}
+  longhorn: {version: null, digest: null, status: pending_integration}
+  scanner: {version: null, digest: null, status: pending_integration}

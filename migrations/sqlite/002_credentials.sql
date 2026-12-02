@@ -1,0 +1,2 @@
+CREATE TABLE personal_access_tokens (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), project_id TEXT NOT NULL REFERENCES projects(id), name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, scopes TEXT NOT NULL, expires_at TIMESTAMP NOT NULL, revoked_at TIMESTAMP, last_used_at TIMESTAMP, created_at TIMESTAMP NOT NULL);
+CREATE INDEX personal_access_token_owner ON personal_access_tokens(user_id, created_at, id);

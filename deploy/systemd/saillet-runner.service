@@ -1,0 +1,36 @@
+[Unit]
+Description=Saillet Isolated Build Runner
+Documentation=https://github.com/saillet/saillet
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=saillet-runner
+Group=saillet-runner
+EnvironmentFile=/etc/saillet/runner.env
+WorkingDirectory=/var/lib/saillet-runner
+ExecStart=/usr/local/bin/saillet-runner -config /etc/saillet/runner.json
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/lib/saillet-runner
+ReadOnlyPaths=/etc/saillet
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

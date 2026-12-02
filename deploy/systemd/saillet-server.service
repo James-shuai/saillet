@@ -1,0 +1,36 @@
+[Unit]
+Description=Saillet Control Plane Server
+Documentation=https://github.com/saillet/saillet
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=saillet
+Group=saillet
+EnvironmentFile=/etc/saillet/server.env
+WorkingDirectory=/var/lib/saillet
+ExecStart=/usr/local/bin/saillet serve
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+
+# Hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/lib/saillet
+ReadOnlyPaths=/etc/saillet
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
