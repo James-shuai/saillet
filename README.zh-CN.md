@@ -67,13 +67,45 @@ SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.0 SAILLET_HTTP_PORT=18080 SAILLET
 
 ### 官方多架构镜像对照表（`linux/amd64`, `linux/arm64`）
 
-| 组件 | Docker Hub（默认） | GHCR 镜像源 |
-| :--- | :--- | :--- |
-| **控制面（`saillet`）** | `jamesshuai/saillet:v0.1.0` | `ghcr.io/james-shuai/saillet:v0.1.0` |
-| **构建执行端（`saillet-runner`）** | `jamesshuai/saillet-runner:v0.1.0` | `ghcr.io/james-shuai/saillet-runner:v0.1.0` |
-| **节点代理（`saillet-agent`）** | `jamesshuai/saillet-agent:v0.1.0` | `ghcr.io/james-shuai/saillet-agent:v0.1.0` |
+| 组件 | Docker Hub（默认） | GHCR 镜像源 | 核心用途 |
+| :--- | :--- | :--- | :--- |
+| **控制面（`saillet`）** | `jamesshuai/saillet:v0.1.0` | `ghcr.io/james-shuai/saillet:v0.1.0` | 必装核心服务：Web 控制台、API、Git、流水线、OCI 网关、机密库与 K8s 发布 |
+| **构建执行端（`saillet-runner`）** | `jamesshuai/saillet-runner:v0.1.0` | `ghcr.io/james-shuai/saillet-runner:v0.1.0` | 可选独立构建机：通过 TLS 1.3 mTLS 连接主控，调度 BuildKit + Trivy |
+| **节点代理（`saillet-agent`）** | `jamesshuai/saillet-agent:v0.1.0` | `ghcr.io/james-shuai/saillet-agent:v0.1.0` | 可选节点代理：采集 Linux 主机监控指标，并执行带 `saillet.managed=true` 隔离的 Docker/节点操作 |
 
 > 如需对接 PostgreSQL 16 与 Zot OCI 仓库的多主机生产部署，请参考 [`deploy/compose.yaml`](./deploy/compose.yaml)。
+
+### 三端组件分工与 K3s / Kubernetes / Docker 接入指南
+
+个人体验只运行主控平面 **`saillet`**（1 个容器）即可；当需要将镜像构建放到独立构建机，或纳管外部 **Docker 宿主机**、**K3s** 与 **标准 Kubernetes 集群**时，按下方指引接入即可：
+
+1. **K3s 集群（组建集群、其他节点加入与接入 Saillet）**：
+   - **初始化控制节点（Master）**：
+     ```sh
+     curl -sfL https://get.k3s.io | sh -
+     sudo cat /var/lib/rancher/k3s/server/node-token   # 复制节点加入令牌
+     ```
+   - **加入其他工作节点（Worker，在每台新节点执行）**：
+     ```sh
+     curl -sfL https://get.k3s.io | K3S_URL=https://<MASTER_IP>:6443 K3S_TOKEN=<NODE_TOKEN> sh -
+     ```
+   - **接入 Saillet**：复制主节点上的 `/etc/rancher/k3s/k3s.yaml`，把 `127.0.0.1` 改成 `<MASTER_IP>`，粘贴到控制台 **「基础设施 → Kubernetes → 加密导入集群」**，点击 **探测实时状态** 即可。
+2. **标准 Kubernetes 集群（`kubeadm` 组网、节点加入与接入 Saillet）**：
+   - **初始化控制平面**：在主节点执行 `kubeadm init --pod-network-cidr=10.244.0.0/16` 并安装网络插件（如 Flannel / Calico），然后生成加入命令：
+     ```sh
+     kubeadm token create --print-join-command
+     ```
+   - **加入其他工作节点**：把上一步输出的 `kubeadm join <MASTER_IP>:6443 --token ... --discovery-token-ca-cert-hash ...` 复制到每台工作节点执行，随后用 `kubectl get nodes` 确认全部 `Ready`。
+   - **接入 Saillet**：导出带内联 Base64 证书（不含 `exec`/`auth-provider`）的完整 `kubeconfig` 并导入 **「基础设施 → Kubernetes → 加密导入集群」**：
+     ```sh
+     kubectl config view --raw --flatten > saillet-k8s.kubeconfig
+     ```
+3. **Docker 宿主机接入（`saillet-agent`）**：
+   - 进入控制台 **「基础设施 → Docker 主机 → 新建主机池 → 签发注册令牌」**（生成 15 分钟单次 `sab_...` 令牌及一键脚本），在目标 Linux Docker 主机运行脚本（或使用容器镜像 `jamesshuai/saillet-agent:v0.1.0` 执行 `enroll` 后常驻 `serve`），即可实时上报监控并纳管 `saillet.managed=true` 容器。
+4. **独立构建节点接入（`saillet-runner`）**：
+   - 进入 **「系统设置 → Runner 管理」** 创建 Runner 池并签发 15 分钟引导令牌，按要求在 `work_dir` 外配置 `0600` 权限的 `runner.json` 后，配合 BuildKit（`buildkitd`）运行 `saillet-runner` 二进制或 `jamesshuai/saillet-runner:v0.1.0`。
+
+详细建群步骤、端口放行清单与容器化部署参数请阅读 [详细操作手册第 8 章](./docs/OPERATIONS_MANUAL.zh-CN.md#8-基础设施kubernetes-集群docker-主机监控告警与-runneragent-运维)。
 
 ---
 

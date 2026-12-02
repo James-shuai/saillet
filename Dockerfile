@@ -88,14 +88,14 @@ COPY deploy/release-status.json deploy/versions.lock.yaml /app/deploy/
 COPY --chmod=755 scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chown -R saillet:saillet /app/deploy
 LABEL org.opencontainers.image.title="saillet" \
-      org.opencontainers.image.description="Saillet (轻帆) — Unified, security-first DevSecOps & Application Delivery platform" \
+      org.opencontainers.image.description="Saillet — Unified, security-first DevSecOps & Application Delivery platform" \
       org.opencontainers.image.source="https://github.com/James-shuai/saillet" \
       org.opencontainers.image.licenses="Apache-2.0"
 WORKDIR /app
 USER saillet
-EXPOSE 8080 2222
+EXPOSE 8688 2222
 VOLUME ["/var/lib/saillet"]
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1
+  CMD wget -qO- http://127.0.0.1:8688/healthz >/dev/null 2>&1 || exit 1
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["serve"]

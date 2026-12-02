@@ -629,7 +629,79 @@ Saillet 以 **项目（Project）** 作为研发交付（代码仓库、流水�
 
 ## 8. 基础设施：Kubernetes 集群、Docker 主机、监控告警与 Runner/Agent 运维
 
+### 三端组件分工与选型说明（`saillet` / `saillet-runner` / `saillet-agent`）
+
+| 组件 | 镜像 / 二进制 | 核心作用与部署位置 |
+| :--- | :--- | :--- |
+| **`saillet`** | `jamesshuai/saillet:v0.1.0`（或 `./bin/saillet`） | **必装控制面**：提供 Web 控制台、API、原生 Git、流水线、OCI `/v2/` 网关、机密库与 K8s 发布（默认端口 `8688`，可选 Git SSH `2222`）。个人体验或小团队只跑这一个服务即可。 |
+| **`saillet-runner`** | `jamesshuai/saillet-runner:v0.1.0`（或 `./bin/saillet-runner`） | **可选独立构建端**：部署在专门的高配构建机上，配合 BuildKit（`buildkitd`）与可选 Trivy 扫描，通过 TLS 1.3 mTLS（`SAILLET_RUNNER_ADDR`）从控制面领取源码并执行容器镜像构建。 |
+| **`saillet-agent`** | `jamesshuai/saillet-agent:v0.1.0`（或 `./bin/saillet-agent`） | **可选节点代理**：部署在需要纳管的 Docker 宿主机或 K3s/Kubernetes 节点上，通过 TLS 1.3 mTLS（`SAILLET_AGENT_ADDR`）上报 Linux 真实 `/proc` CPU/内存/磁盘监控，并执行带 `saillet.managed=true` 隔离的 Docker/节点动作。 |
+
 ### 8.1 Kubernetes 集群管理（`/kubernetes`）
+
+Saillet 原生支持接入 **K3s 轻量集群** 与 **标准 Kubernetes（`kubeadm` / 云托管 K8s）**。下面提供从零组建集群、让其他机器作为工作节点加入集群、再到接入 Saillet 的完整命令。
+
+#### A. 如何组建 K3s 集群并加入其他节点
+
+1. **初始化第一台主控节点（Master）**：放行工作节点与 Saillet 控制面到本机 `6443/tcp` 端口后执行：
+   ```sh
+   curl -sfL https://get.k3s.io | sh -
+   sudo systemctl status k3s --no-pager
+   sudo cat /var/lib/rancher/k3s/server/node-token
+   ```
+   复制输出的 `K10...` Token，后续所有工作节点加入时都会用到。
+2. **其他机器加入集群（在每台新节点上执行）**：将 `<MASTER_IP>` 和 `<NODE_TOKEN>` 替换为真实值：
+   ```sh
+   curl -sfL https://get.k3s.io | K3S_URL=https://<MASTER_IP>:6443 K3S_TOKEN=<NODE_TOKEN> sh -
+   ```
+   回到主节点检查所有节点状态：
+   ```sh
+   sudo k3s kubectl get nodes -o wide
+   ```
+3. **修改 `kubeconfig` 并加密导入 Saillet**：
+   K3s 默认生成的 `/etc/rancher/k3s/k3s.yaml` 里服务端地址写的是 `127.0.0.1`，先将其替换为控制面可访问的 `<MASTER_IP>`：
+   ```sh
+   sudo sed "s/127.0.0.1/<MASTER_IP>/g" /etc/rancher/k3s/k3s.yaml > saillet-k3s.kubeconfig
+   ```
+   打开控制台 **「基础设施 → Kubernetes → 加密导入集群」**，粘贴 `saillet-k3s.kubeconfig` 内容，提交后点击 **`探测实时状态`**。
+4. *(可选)* 前往「节点接入」为各台 K3s 节点签发 `saillet-agent` 注册脚本，开启主机 `/proc` 遥测与 `cordon` / `drain` / `label` / `taint` 节点运维。
+
+#### B. 如何组建标准 Kubernetes 集群（`kubeadm`）并加入其他节点
+
+1. **所有节点前置准备（Master + Worker）**：
+   - 安装容器运行时（如启用 `SystemdCgroup = true` 的 `containerd`）、关闭 Swap（`sudo swapoff -a` 并注释 `/etc/fstab` 中的 swap 行）、加载 `br_netfilter` 与开启 IPv4 转发，并安装 `kubelet`、`kubeadm`、`kubectl`。
+   - 确保节点间及 Saillet 控制面可访问主节点 API 端口 `6443/tcp`。
+2. **初始化控制平面与安装网络插件（在 Master 节点执行）**：
+   ```sh
+   sudo kubeadm init --pod-network-cidr=10.244.0.0/16 --apiserver-advertise-address=<MASTER_IP>
+   mkdir -p $HOME/.kube
+   sudo cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
+   sudo chown $(id -u):$(id -g) $HOME/.kube/config
+
+   # 安装 CNI 网络插件（以 Flannel 为例；也可部署 Calico）
+   kubectl apply -f https://github.com/flannel-io/flannel/releases/latest/download/kube-flannel.yml
+   ```
+3. **其他机器加入集群**：
+   在主节点生成工作节点加入命令（默认令牌 24 小时有效，可随时重新生成）：
+   ```sh
+   kubeadm token create --print-join-command
+   ```
+   将打印出的完整 `kubeadm join ...` 命令复制到每一台需要加入的工作节点执行：
+   ```sh
+   sudo kubeadm join <MASTER_IP>:6443 --token <TOKEN> --discovery-token-ca-cert-hash sha256:<CA_HASH>
+   ```
+   回到主节点确认所有节点进入 `Ready`：
+   ```sh
+   kubectl get nodes -o wide
+   ```
+4. **导出内联证书版 `kubeconfig` 并导入 Saillet**：
+   ```sh
+   kubectl config view --raw --flatten > saillet-k8s.kubeconfig
+   ```
+   确认文件内包含完整的内联 Base64 证书字段（`*-data`）且不含 `exec` / `auth-provider`，在控制台 **「基础设施 → Kubernetes → 加密导入集群」** 提交并点击 **`探测实时状态`**。
+5. *(可选)* 在各节点安装并注册 `saillet-agent`，即可在 Saillet 查看各节点真实资源曲线并下发维护动作。
+
+#### C. 集群导入安全校验与托管状态机说明
 
 1. **`加密导入集群`（接入现有 K3s / Kubernetes）**：
    - 粘贴或上传标准 YAML/JSON 格式 `kubeconfig`（体积上限 **128 KiB**），平台通过主密钥 AES-256-GCM 加密入库。
@@ -649,6 +721,19 @@ Saillet 以 **项目（Project）** 作为研发交付（代码仓库、流水�
 1. **`新建主机池`与`签发注册令牌`**：
    - 创建逻辑 Docker 主机池后，点击 **`签发注册令牌`** 生成有效期仅 **15 分钟** 的单次引导令牌（固定前缀 **`sab_`**）。
    - 控制面同时生成可一键复制的完整目标主机接入 Shell 脚本，该脚本依次执行：写入服务端 CA 证书 → 从控制面 `GET /downloads/saillet-agent` 下载二进制 → 生成权限 `0600` 的 `/etc/saillet-agent/agent.json` → 执行 `saillet-agent enroll` 换取 mTLS 证书 → 注册并启动 `systemd` 守护进程。
+   - **使用容器运行 `saillet-agent`（systemd 二进制之外的备选方式）**：
+     也可以直接使用预编译镜像 `jamesshuai/saillet-agent:v0.1.0`（或 `ghcr.io/james-shuai/saillet-agent:v0.1.0`），挂载配置目录（`0600` 权限、无软链接）、状态目录与宿主机 Docker Socket：
+     ```sh
+     # 1. 使用一次性令牌完成节点注册
+     docker run --rm -v /etc/saillet-agent:/etc/saillet-agent -v /var/lib/saillet-agent:/var/lib/saillet-agent \
+       jamesshuai/saillet-agent:v0.1.0 enroll --config /etc/saillet-agent/agent.json --token '<sab_...>'
+
+     # 2. 常驻启动节点代理
+     docker run -d --name saillet-agent --restart unless-stopped \
+       -v /etc/saillet-agent:/etc/saillet-agent -v /var/lib/saillet-agent:/var/lib/saillet-agent \
+       -v /var/run/docker.sock:/var/run/docker.sock \
+       jamesshuai/saillet-agent:v0.1.0 serve --config /etc/saillet-agent/agent.json
+     ```
 2. **受管容器登记、端口预留与启停**：
    - 点击 **`+ 登记容器`** 登记目标容器镜像、名称与端口，点击 **`+ 预留端口`** 登记主机端口占用防冲突。
    - 对已登记容器触发 **`启动 / 更新 (docker_apply)`** 或 **`停止 (docker_stop)`** 后，命令经安全队列派发给对应主机上的 `saillet-agent` 执行。
@@ -681,7 +766,14 @@ Saillet 以 **项目（Project）** 作为研发交付（代码仓库、流水�
 ### 8.4 Runner 池与 `saillet-runner` CLI（`/settings → Runner 管理`）
 
 1. **控制台池管理**：管理员可在 **「系统设置 → Runner 管理」** 按项目创建受信任 Runner 池（**每并发构建槽位最低推荐资源配置：`4 vCPU / 8 GiB RAM / 40 GiB` 临时工作磁盘**），点击签发 **15 分钟** 一次性注册令牌并生成一键 OpenSSL CSR 请求及兑换脚本。
-2. **`saillet-runner` 全部命令对照**：
+2. **使用容器镜像运行 `saillet-runner`**：除直接运行二进制外，也可使用多架构容器镜像 `jamesshuai/saillet-runner:v0.1.0`（或 `ghcr.io/james-shuai/saillet-runner:v0.1.0`），确保将 `0600` 配置文件与 TLS 密钥目录（`/etc/saillet-runner`）挂载在工作目录（`/var/lib/saillet-runner`）之外：
+   ```sh
+   docker run --rm \
+     -v /etc/saillet-runner:/etc/saillet-runner:ro \
+     -v /var/lib/saillet-runner:/var/lib/saillet-runner \
+     jamesshuai/saillet-runner:v0.1.0 check --config /etc/saillet-runner/runner.json
+   ```
+3. **`saillet-runner` 全部命令对照**：
 
 | 子命令 | 关键参数 | 作用与输出 |
 | --- | --- | --- |

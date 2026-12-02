@@ -1,15 +1,15 @@
 [English](./README.md) | [简体中文](./README.zh-CN.md)
 
-# Saillet · 轻帆
+# Saillet
 
-***Saillet · 轻帆 — A lighter way to ship.***
+***Saillet — A lighter way to ship.***
 
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](./go.mod)
 [![Vue 3](https://img.shields.io/badge/Vue-3.5%20%2B%20Element%20Plus-4FC08D?logo=vuedotjs&logoColor=white)](./web/package.json)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
 [![Bilingual UI](https://img.shields.io/badge/UI-zh--CN%20%7C%20en--US-6366F1)](./web/src/utils/i18n.ts)
 
-**Saillet** (pronounced **Sail-let**, Chinese product name **轻帆**) is a unified, security-first DevSecOps and Application Delivery platform built in Go and Vue 3. It brings private Git hosting, Merge Requests, DAG CI pipelines, an OCI `/v2/` governance gateway, encrypted configuration & secret management, Docker/Kubernetes delivery, node telemetry & alerting, and verifiable backup/offline workflows into **three statically compiled Go binaries** with an **embedded web console**.
+**Saillet** (pronounced **Sail-let**) is a unified, security-first DevSecOps and Application Delivery platform built in Go and Vue 3. It brings private Git hosting, Merge Requests, DAG CI pipelines, an OCI `/v2/` governance gateway, encrypted configuration & secret management, Docker/Kubernetes delivery, node telemetry & alerting, and verifiable backup/offline workflows into **three statically compiled Go binaries** with an **embedded web console**.
 
 📖 **[Detailed Documentation & Operations Manual](./docs/OPERATIONS_MANUAL.md)**
 
@@ -67,13 +67,45 @@ SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.0 SAILLET_HTTP_PORT=18080 SAILLET
 
 ### Official Container Images (`linux/amd64`, `linux/arm64`)
 
-| Component | Docker Hub (Default) | GHCR Mirror |
-| :--- | :--- | :--- |
-| **Control Plane (`saillet`)** | `jamesshuai/saillet:v0.1.0` | `ghcr.io/james-shuai/saillet:v0.1.0` |
-| **Build Runner (`saillet-runner`)** | `jamesshuai/saillet-runner:v0.1.0` | `ghcr.io/james-shuai/saillet-runner:v0.1.0` |
-| **Node Agent (`saillet-agent`)** | `jamesshuai/saillet-agent:v0.1.0` | `ghcr.io/james-shuai/saillet-agent:v0.1.0` |
+| Component | Docker Hub (Default) | GHCR Mirror | Role |
+| :--- | :--- | :--- | :--- |
+| **Control Plane (`saillet`)** | `jamesshuai/saillet:v0.1.0` | `ghcr.io/james-shuai/saillet:v0.1.0` | Required core server: Web UI, API, Git, Pipelines, OCI Gateway, Vault, K8s delivery |
+| **Build Runner (`saillet-runner`)** | `jamesshuai/saillet-runner:v0.1.0` | `ghcr.io/james-shuai/saillet-runner:v0.1.0` | Optional remote CI builder: connects over TLS 1.3 mTLS, runs BuildKit + Trivy |
+| **Node Agent (`saillet-agent`)** | `jamesshuai/saillet-agent:v0.1.0` | `ghcr.io/james-shuai/saillet-agent:v0.1.0` | Optional host agent: streams Linux telemetry and executes label-fenced Docker/node ops |
 
 > For multi-host production deployments with PostgreSQL 16 and Zot, see [`deploy/compose.yaml`](./deploy/compose.yaml).
+
+### Component Roles & Connecting Infrastructure (K3s, Kubernetes, Docker)
+
+To evaluate Saillet on a single host, you only need **`saillet`**. To run builds on dedicated machines or manage external Docker hosts and Kubernetes clusters, connect **`saillet-runner`**, **`saillet-agent`**, or a cluster **`kubeconfig`**:
+
+1. **K3s Cluster (Create Cluster, Join Worker Nodes & Connect to Saillet)**:
+   - **Control-plane node**:
+     ```sh
+     curl -sfL https://get.k3s.io | sh -
+     sudo cat /var/lib/rancher/k3s/server/node-token   # copy node join token
+     ```
+   - **Join additional worker nodes** (run on each worker server):
+     ```sh
+     curl -sfL https://get.k3s.io | K3S_URL=https://<MASTER_IP>:6443 K3S_TOKEN=<NODE_TOKEN> sh -
+     ```
+   - **Connect to Saillet**: Copy `/etc/rancher/k3s/k3s.yaml` from the master node, replace `127.0.0.1` with `<MASTER_IP>`, paste it under **Infrastructure -> Kubernetes -> Import Cluster**, and click **Inspect Live**.
+2. **Standard Kubernetes (`kubeadm` — Create Cluster, Join Worker Nodes & Connect to Saillet)**:
+   - **Control-plane node**: Initialize with `kubeadm init --pod-network-cidr=10.244.0.0/16`, install a CNI plugin (such as Flannel or Calico), and generate the worker join command:
+     ```sh
+     kubeadm token create --print-join-command
+     ```
+   - **Join worker nodes**: Run the printed `kubeadm join <MASTER_IP>:6443 --token ... --discovery-token-ca-cert-hash ...` command on each worker node, then verify with `kubectl get nodes`.
+   - **Connect to Saillet**: Export a self-contained kubeconfig with inline base64 certificate data (no `exec` or `auth-provider` fields) and import it under **Infrastructure -> Kubernetes -> Import Cluster**:
+     ```sh
+     kubectl config view --raw --flatten > saillet-k8s.kubeconfig
+     ```
+3. **Docker Hosts (`saillet-agent`)**:
+   - Open **Infrastructure -> Docker Hosts -> New Host Pool -> Issue Enroll Token** (`sab_...`, 15-minute single-use). Run the generated one-click onboarding script on your Linux Docker host (or run `jamesshuai/saillet-agent:v0.1.0` with `enroll` and `serve`) to stream host metrics and manage `saillet.managed=true` containers over Unix socket + TLS 1.3 mTLS.
+4. **Build Runners (`saillet-runner`)**:
+   - Open **Settings -> Runners -> New Runner Pool -> Issue Enroll Token**, prepare a `0600` `runner.json` outside `work_dir`, and run `saillet-runner` (binary or `jamesshuai/saillet-runner:v0.1.0`) alongside BuildKit (`buildkitd`).
+
+See [Chapter 8 of the Operations & User Manual](./docs/OPERATIONS_MANUAL.md#8-infrastructure-kubernetes-docker-hosts-monitoring--runneragent-ops) for full commands, firewall ports, and troubleshooting.
 
 ---
 
@@ -161,7 +193,7 @@ flowchart TB
 
 ## Comparison vs Mainstream Open-Source Platforms
 
-| Dimension | **Saillet · 轻帆** | **GitLab CE** | **Jenkins + Harbor + ArgoCD / Rancher** | **Coolify / 1Panel / Dokploy** | **Woodpecker / Drone / Gitea Actions** |
+| Dimension | **Saillet** | **GitLab CE** | **Jenkins + Harbor + ArgoCD / Rancher** | **Coolify / 1Panel / Dokploy** | **Woodpecker / Drone / Gitea Actions** |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Footprint & Runtime** | 3 Go binaries (`~45 MB` server + `~11 MB` runner/agent); embedded SQLite or PG 16 + Zot | Heavy Ruby/Go monolith (`4–8 GB+` RAM baseline) | 4+ independent control planes to deploy, patch, and scale | Lightweight single-node/small-fleet Docker PaaS | Lightweight CI runner engines; requires external Git/Registry/CD |
 | **Native Git + MR + Code Sources** | Built-in Bare Git (Smart HTTP + SSH), MR (`merge-tree`), branch rules, external read-only GitHub/GitLab/HTTPS + Webhooks | Best-in-class integrated Git/MR suite | Requires external Git + webhook wiring | Pulls from external Git; no native Git hosting or MR engine | Relies on external forge (Gitea/GitHub/GitLab) |

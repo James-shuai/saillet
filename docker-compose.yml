@@ -14,7 +14,7 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      SAILLET_ADDR: 0.0.0.0:8080
+      SAILLET_ADDR: 0.0.0.0:8688
       SAILLET_PUBLIC_URL: ${SAILLET_PUBLIC_URL:-http://localhost:8688}
       SAILLET_DATA_DIR: /var/lib/saillet
       SAILLET_GIT_SSH_ADDR: :2222
@@ -22,12 +22,12 @@ services:
       SAILLET_ADMIN_USERNAME: ${SAILLET_ADMIN_USERNAME:-admin}
       SAILLET_ADMIN_PASSWORD: ${SAILLET_ADMIN_PASSWORD:-}
     ports:
-      - "${SAILLET_HTTP_PORT:-8688}:8080"
+      - "${SAILLET_HTTP_PORT:-8688}:8688"
       - "${SAILLET_SSH_PORT:-2222}:2222"
     volumes:
       - saillet_data:/var/lib/saillet
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8688/healthz >/dev/null 2>&1 || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3

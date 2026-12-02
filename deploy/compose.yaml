@@ -47,7 +47,7 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      SAILLET_ADDR: ${SAILLET_ADDR:-0.0.0.0:8080}
+      SAILLET_ADDR: ${SAILLET_ADDR:-0.0.0.0:8688}
       SAILLET_PUBLIC_URL: ${SAILLET_PUBLIC_URL:-https://platform.example.com}
       SAILLET_DB_DRIVER: postgres
       SAILLET_DB_DSN: postgres://${SAILLET_POSTGRES_USER:-saillet}:${SAILLET_POSTGRES_PASSWORD:?SAILLET_POSTGRES_PASSWORD must be set}@postgres:5432/${SAILLET_POSTGRES_DB:-saillet}?sslmode=${SAILLET_POSTGRES_SSLMODE:-disable}
@@ -61,9 +61,9 @@ services:
       - saillet_data:/var/lib/saillet
       - ${SAILLET_SECRETS_DIR:-/etc/saillet/keys}:/etc/saillet/keys:ro
     ports:
-      - "${SAILLET_HTTP_BIND:-127.0.0.1:8688}:8080"
+      - "${SAILLET_HTTP_BIND:-127.0.0.1:8688}:8688"
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8688/healthz >/dev/null 2>&1 || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3

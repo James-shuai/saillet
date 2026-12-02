@@ -2,7 +2,7 @@
 
 # Saillet Operations & User Manual
 
-> **Product**: Saillet (轻帆 — *"A lighter way to ship."*)  
+> **Product**: Saillet (*"A lighter way to ship."*)  
 > **Scope**: Control Plane (`saillet`), Build Runner (`saillet-runner`), Node Agent (`saillet-agent`), and Embedded Web Console (`Vue 3 + Element Plus`)
 
 ---
@@ -38,8 +38,8 @@ Saillet delivers private Git hosting, Merge Requests, DAG CI pipelines, an OCI `
 
 Saillet embeds both the production **Live Console** and an interactive **`/demo` Preview Mode** in the same web bundle:
 
-- **Entering `/demo` from `/login`**: Click **`Explore Interactive Demo`** (`浏览设计预览`) on the sign-in page to explore all screens without authenticating.
-- **Toggling inside the Console**: Click the top-right User Avatar menu and select **`Explore Demo Preview`** (`浏览设计预览`) ↔ **`Enter Live Console`** (`进入实际控制台`), or click the mode pill next to the breadcrumb (`Live Console` ↔ `Demo Preview · Sample Data`).
+- **Entering `/demo` from `/login`**: Click **`Explore Interactive Demo`** on the sign-in page to explore all screens without authenticating.
+- **Toggling inside the Console**: Click the top-right User Avatar menu and select **`Explore Demo Preview`** ↔ **`Enter Live Console`**, or click the mode pill next to the breadcrumb (`Live Console` ↔ `Demo Preview · Sample Data`).
 
 > [!NOTE]
 > **`/demo` Mode Isolation**: `/demo` operates exclusively on browser-side sample data (`web/src/data.ts`) and never dispatches API mutations, database writes, or cluster operations. Additionally, `/demo` pipeline examples still display older 7-step preview templates (including an `approval` stage) compared to the Live Console's streamlined no-approval pipeline builder (`pipeline_approvals: false`).
@@ -48,7 +48,7 @@ Saillet embeds both the production **Live Console** and an interactive **`/demo`
 
 1. **Mandatory First-Login Password Reset**:
    - The CLI `saillet init-admin` command and the admin **`New User`** dialog both initialize accounts with `must_change_password=true`.
-   - On first sign-in at `/login`, Saillet redirects the user to the **`Set New Password`** (`设置新密码`) form (`Current One-Time Password`, `New Password`, `Confirm New Password`).
+   - On first sign-in at `/login`, Saillet redirects the user to the **`Set New Password`** form (`Current One-Time Password`, `New Password`, `Confirm New Password`).
    - While `must_change_password=true`, all regular console APIs return `403 PASSWORD_CHANGE_REQUIRED`, and PATs, SSH keys, and OIDC logins are rejected until the password is changed.
 2. **Password Complexity & Hashing**:
    - Passwords must be strictly **12–128 characters** and cannot match the current password (violations return `422 PASSWORD_POLICY`).
@@ -67,20 +67,20 @@ Saillet embeds both the production **Live Console** and an interactive **`/demo`
 
 The primary left sidebar organizes **12 entries** across **4 groups**:
 
-| Group | English UI Label | Chinese Label | Route | Primary Purpose |
-| :--- | :--- | :--- | :--- | :--- |
-| **Workspace** | `Dashboard` | 工作台 | `/` | Project summary KPIs (repositories, environments, runs today, Docker hosts, Kubernetes clusters) and quick navigation. |
-| **Workspace** | `Projects` | 项目管理 | `/projects` | Create, edit, and delete projects; manage project membership (`Members`). |
-| **Delivery** | `Repositories` | 代码仓库 | `/repositories` | Built-in bare Git repositories, code/commit/diff browser, Merge Requests, Branch Rules, and external Git source connections. |
-| **Delivery** | `Pipelines` | 流水线 | `/pipelines` | Visual 3-step pipeline builder, version history, run inspection drawer, and 12 built-in build templates. |
-| **Delivery** | `Registry` | 镜像中心 | `/registry` | Project OCI quota ledger, image repositories/tags, layer inspection, tarball export, CVE scans & PDF reports, Pins, and Retention policies. |
-| **Delivery** | `Releases` | 应用发布 | `/applications` | Applications, environments, immutable `Config Versions`, encrypted `Secrets`, digest-pinned releases, live K8s runtime ops, SSE logs, and rollbacks. |
-| **Infrastructure** | `Docker Hosts` | Docker 主机 | `/docker` | Docker host pools, `saillet-agent` enrollment, container ownership registration, TCP port reservations, and label-fenced `docker_apply`/`docker_stop`. |
-| **Infrastructure** | `Kubernetes` | Kubernetes | `/kubernetes` | Encrypted kubeconfig import, managed cluster lifecycle (K3s / Upstream / Custom), `Inspect Live`, preflight checks, and node enrollment. |
-| **Infrastructure** | `Monitoring` | 监控告警 | `/monitoring` | Live Linux `/proc` & disk node telemetry (`Unknown` when offline), threshold alert rules, on-demand alert evaluation, and alert event history. |
-| **Platform** | `Permissions` | 权限管理 | `/permissions` | User & project permission matrix (`system_admin`), 5D Casbin resource policies & dry-run evaluator, project teams, and role capability reference. |
-| **Platform** | `Audit Logs` | 审计日志 | `/audits` | Authorized audit trail in `Asia/Shanghai` with raw event code tooltips, Request ID JSON modal, and JSON export. |
-| **Platform** | `Settings` | 系统设置 | `/settings` | `Platform Info`, `External Sources`, `Webhooks`, `Runners`, `Backups & Offline`, `Compatibility`, and `Delivery Status`. |
+| Group | Menu Item | Route | Primary Purpose |
+| :--- | :--- | :--- | :--- |
+| **Workspace** | `Dashboard` | `/` | Project summary KPIs (repositories, environments, runs today, Docker hosts, Kubernetes clusters) and quick navigation. |
+| **Workspace** | `Projects` | `/projects` | Create, edit, and delete projects; manage project membership (`Members`). |
+| **Delivery** | `Repositories` | `/repositories` | Built-in bare Git repositories, code/commit/diff browser, Merge Requests, Branch Rules, and external Git source connections. |
+| **Delivery** | `Pipelines` | `/pipelines` | Visual 3-step pipeline builder, version history, run inspection drawer, and 12 built-in build templates. |
+| **Delivery** | `Registry` | `/registry` | Project OCI quota ledger, image repositories/tags, layer inspection, tarball export, CVE scans & PDF reports, Pins, and Retention policies. |
+| **Delivery** | `Releases` | `/applications` | Applications, environments, immutable `Config Versions`, encrypted `Secrets`, digest-pinned releases, live K8s runtime ops, SSE logs, and rollbacks. |
+| **Infrastructure** | `Docker Hosts` | `/docker` | Docker host pools, `saillet-agent` enrollment, container ownership registration, TCP port reservations, and label-fenced `docker_apply`/`docker_stop`. |
+| **Infrastructure** | `Kubernetes` | `/kubernetes` | Encrypted kubeconfig import, managed cluster lifecycle (K3s / Upstream / Custom), `Inspect Live`, preflight checks, and node enrollment. |
+| **Infrastructure** | `Monitoring` | `/monitoring` | Live Linux `/proc` & disk node telemetry (`Unknown` when offline), threshold alert rules, on-demand alert evaluation, and alert event history. |
+| **Platform** | `Permissions` | `/permissions` | User & project permission matrix (`system_admin`), 5D Casbin resource policies & dry-run evaluator, project teams, and role capability reference. |
+| **Platform** | `Audit Logs` | `/audits` | Authorized audit trail in `Asia/Shanghai` with raw event code tooltips, Request ID JSON modal, and JSON export. |
+| **Platform** | `Settings` | `/settings` | `Platform Info`, `External Sources`, `Webhooks`, `Runners`, `Backups & Offline`, `Compatibility`, and `Delivery Status`. |
 
 ### 1.5 Topbar & Status Controls
 
@@ -91,7 +91,7 @@ Across the top bar and sidebar footer, operators have constant access to:
 - **Resource Scope Filter**: `All Resources` / `Docker Containers` / `Kubernetes Clusters`.
 - **Quick Search** (`Search current page`): Press `/` outside text inputs to focus immediately.
 - **Releases Shortcut**: Clipboard-check icon jumping directly to `Releases` (`/applications`).
-- **Instant Bilingual Switcher** (`EN` / `中` with globe icon): Switches all UI labels, tooltips, and PDF report exports between `en-US` and `zh-CN` (persisted in `localStorage` under `saillet_locale`).
+- **Instant Bilingual Switcher** (`EN` / `ZH` with globe icon): Switches all UI labels, tooltips, and PDF report exports between `en-US` and `zh-CN` (persisted in `localStorage` under `saillet_locale`).
 - **Notifications Bell**: Opens the Notifications popover with a quick link to `View Audit Logs →`.
 - **User Avatar Menu**: Displays display name and role badge (`System Admin` / `User`), `Explore Demo Preview` ↔ `Enter Live Console`, **`Access Tokens & SSH Keys`** drawer trigger, and `Sign Out`.
 - **Connectivity Indicator** (bottom-left sidebar footer): Displays **`Platform Online`** (green dot) or **`Network Offline`** (red dot + top warning banner reminding operators that background server operations continue running).
@@ -290,11 +290,11 @@ server {
 
 Projects isolate repositories, pipelines, OCI registries, applications, clusters, monitoring rules, and credentials.
 
-1. **Create Project**: Click **`New Project`** (`新建项目`), enter:
+1. **Create Project**: Click **`New Project`**, enter:
    - **Project Name**: Up to 100 characters.
    - **Project Slug**: Immutable 2–48 lowercase slug matching `^[a-z][a-z0-9-]{1,47}$` (e.g., `order-center`).
    - **Description**: Up to 1,000 characters.
-   - Saillet automatically grants the creator full project access (`project_owner`) and creates a **Default Team** (`默认团队`) with a stable ID.
+   - Saillet automatically grants the creator full project access (`project_owner`) and creates a **Default Team** with a stable ID.
 2. **Edit & Delete Project**: From the card's `...` menu, choose **`Edit Project`** (`If-Match` revision locked) or **`Delete Project`**. Deletion is blocked (`409 PROJECT_NOT_EMPTY`) until all Kubernetes clusters / Docker pools, applications, pipelines, OCI repositories, and Git repositories in that project are removed.
 3. **Manage Project Members**: Click **`Members`** (`View Members`) to add existing active platform users (`Add Member (Full Access)`) or **`Remove`** members. Removing the last `project_owner` is blocked (`409 LAST_OWNER_REQUIRED`).
 
@@ -327,7 +327,7 @@ Beyond coarse project membership, **5D Resource Policies** use Casbin (`Default 
 5. **Label Selector**: Optional `match_labels` (key/value pairs such as `app=web`) or `match_expressions`.
 
 - **Effect**: Choose **`Allow`** (`allow`) or **`Explicit Deny (Highest Priority)`** (`deny`). Any matching `deny` policy overrides all `allow` rules.
-- **Dry-Run Evaluator**: Click **`Evaluate`** (`策略试算`) to invoke `POST /api/v1/policies/evaluate` for the current user across a test action, resource type, cluster, namespace, and label pair, returning `Allowed` / `Denied` with an exact evaluation reason (`explicit_deny`, `allowed_by_policy`, `default_deny`, or `system_admin`).
+- **Dry-Run Evaluator**: Click **`Evaluate`** to invoke `POST /api/v1/policies/evaluate` for the current user across a test action, resource type, cluster, namespace, and label pair, returning `Allowed` / `Denied` with an exact evaluation reason (`explicit_deny`, `allowed_by_policy`, `default_deny`, or `system_admin`).
 - **Teams Tab**: Switch to **`Teams`** and click **`New Team`** to create named project teams (`project_id`-scoped) whose Team IDs can be used as subjects in 5D policies.
 
 #### Role Capability Matrix
@@ -364,7 +364,7 @@ Open the **`Personal Access Tokens`** drawer from the top-right User Avatar menu
 
 ### 4.1 Built-in Git Repositories (`/repositories`)
 
-- **Create Repository**: Click **`New Built-in Repo`** (`新建内置仓库`) and provide a 2–48 char lowercase slug. The API returns `202 Accepted` while the background reconciler initializes the bare Git repository on disk (every 2s), displaying an inline progress banner (`Repository init: Pending · Planned` → `Succeeded`).
+- **Create Repository**: Click **`New Built-in Repo`** and provide a 2–48 char lowercase slug. The API returns `202 Accepted` while the background reconciler initializes the bare Git repository on disk (every 2s), displaying an inline progress banner (`Repository init: Pending · Planned` → `Succeeded`).
 - **Smart HTTP Transport**: Clone and push at:
   ```text
   <SAILLET_PUBLIC_URL>/git/<project-slug>/<repository-name>.git
@@ -442,9 +442,9 @@ Inside a pipeline's **`Visual Configuration`** tab:
 1. **Step 1 — `1. Workflow Steps (Scan Optional)`**:
    - Fixed upstream stages: **`checkout`** → **`build`**.
    - Toggleable downstream stages:
-     - **`Push`** (`推送仓库`): **On** by default (`push` step).
-     - **`Scan (Optional)`** (`安全扫描 (可选)`): **Off** by default (`scan` step, skipped for faster dev iterations or enabled as a Trivy gate).
-     - **`Deploy`** (`自动部署`): **Off** by default (appends **`deploy`** → **`verify`** stages targeting an application environment).
+     - **`Push`**: **On** by default (`push` step).
+     - **`Scan (Optional)`**: **Off** by default (`scan` step, skipped for faster dev iterations or enabled as a Trivy gate).
+     - **`Deploy`**: **Off** by default (appends **`deploy`** → **`verify`** stages targeting an application environment).
 2. **Step 2 — `2. Language Packaging & Dockerfile Source`** (3 Build Sources):
    - **Mode 1: `Language Stack Builder`** — Pick any of the **12 `@sha256`-pinned standard templates** below, tune language-specific fields, **`Context Dir`**, and **`Container Port`**, click **`Preview Generated Dockerfile`**, or click **`Customize in Online Dockerfile Editor`** to copy the generated multi-stage Dockerfile into inline editing mode.
    - **Mode 2: `Pick from Git Repo`** — Browse the linked Git repository's live file tree by branch/tag, preview files inline, and click any `Dockerfile` to select its path alongside **`Context Directory`**.
@@ -499,7 +499,7 @@ When `SAILLET_OCI_UPSTREAM_URL` is configured (typically pointing to **Zot**), `
 - **Project Logical Quota Ledger**: Displays `Used Storage`, `Reserved` (in-flight chunked uploads), `Total Quota` (default 10 GiB), and `Available` bytes with color-coded progress thresholds (**warning** at `>= 75%`, **danger** at `>= 90%`).
 - **Repositories (`Repositories` tab)**:
   - Click **`New Repository`** to create a repository (`private`, `internal`, or `public`).
-  - Click **`Browse`** (`进入仓库`), **`Edit`** (`visibility` / `description`), or **`Delete`** (deletion is blocked if any tag in the repository holds an active retention Pin).
+  - Click **`Browse`**, **`Edit`** (`visibility` / `description`), or **`Delete`** (deletion is blocked if any tag in the repository holds an active retention Pin).
 
 ![OCI Image Registry: Quota Ledger and Repositories](./images/manual/en-US/06-registry.png)
 
@@ -532,7 +532,7 @@ Under **`Security Scans & PDF`** (or via tag **`Scan`**):
    - **`Auto (Online OSV.dev + CVE.org + Built-in CVE Catalog)`** (`auto`): Queries OSV.dev batch/detail APIs, maps aliases to `https://www.cve.org/CVERecord?id=...`, and merges curated built-in CVEs.
    - **`Offline Built-in CVE Catalog Only (Air-gapped safe)`** (`offline_builtin`): Evaluates installed OS/language packages strictly against the embedded offline CVE rule DB with zero outbound internet calls.
 3. Click **`Details`** to open the **`Security Vulnerability Report`** drawer showing severity counts (`Critical`, `High`, `Medium`, `Low`), Scanner engine, Intel Source, OS Distro, Packages Found, and the **Detected Vulnerabilities** table with clickable `cve.org` links and localized **Title & Remediation** hints.
-4. Click **`PDF Report`** (`PDF (EN)` / `PDF 报告 (中文)`) to download a formatted PDF vulnerability report via:
+4. Click **`PDF Report`** (`PDF (EN)` / `PDF (ZH)`) to download a formatted PDF vulnerability report via:
    ```text
    GET /api/v1/registry/scans/:id/report.pdf?lang=en-US|zh-CN
    ```
@@ -612,7 +612,79 @@ Selecting a Kubernetes environment and clicking **`Runtime & Live Logs`** provid
 
 ## 8. Infrastructure: Kubernetes, Docker Hosts, Monitoring & Runner/Agent Ops
 
+### Component Roles (`saillet`, `saillet-runner`, `saillet-agent`)
+
+| Component | Binary / Image | Role & Deployment Location |
+| :--- | :--- | :--- |
+| **`saillet`** | `jamesshuai/saillet:v0.1.0` (or `./bin/saillet`) | **Required Control Plane**: Hosts Web Console, REST API, native Git, Pipelines, OCI `/v2/` gateway, secret vault, and Kubernetes publisher (default HTTP port `8688`, optional Git SSH `2222`). Run this alone for evaluation or small teams. |
+| **`saillet-runner`** | `jamesshuai/saillet-runner:v0.1.0` (or `./bin/saillet-runner`) | **Optional Build Runner**: Runs on dedicated Linux build machines alongside BuildKit (`buildkitd`) + optional Trivy; connects over TLS 1.3 mTLS (`SAILLET_RUNNER_ADDR`, e.g., `8445` / `9443`) to execute container image builds outside the control plane. |
+| **`saillet-agent`** | `jamesshuai/saillet-agent:v0.1.0` (or `./bin/saillet-agent`) | **Optional Node Agent**: Runs on target Docker hosts or K3s/Kubernetes nodes over TLS 1.3 mTLS (`SAILLET_AGENT_ADDR`, e.g., `8444` / `9444`) to stream real Linux `/proc` & disk telemetry and perform allowlisted Docker container / node operations. |
+
 ### 8.1 Kubernetes Clusters (`/kubernetes`)
+
+Saillet works out of the box with both **K3s** (single-node or multi-node) and **standard Kubernetes (`kubeadm` / managed K8s)** clusters. Below are end-to-end setup, worker-node joining, and Saillet onboarding instructions.
+
+#### A. Setting Up a K3s Cluster & Joining Worker Nodes
+
+1. **Initialize the First Control-Plane (Master) Node** (Linux host with firewall allowing TCP `6443` from workers and the Saillet control plane):
+   ```sh
+   curl -sfL https://get.k3s.io | sh -
+   sudo systemctl status k3s --no-pager
+   sudo cat /var/lib/rancher/k3s/server/node-token
+   ```
+   Copy the printed `K10...` token; worker nodes use it to join the cluster.
+2. **Join Additional Worker Nodes** (run on each Linux worker machine, replacing `<MASTER_IP>` and `<NODE_TOKEN>`):
+   ```sh
+   curl -sfL https://get.k3s.io | K3S_URL=https://<MASTER_IP>:6443 K3S_TOKEN=<NODE_TOKEN> sh -
+   ```
+   Back on the master node, verify every node joins cleanly:
+   ```sh
+   sudo k3s kubectl get nodes -o wide
+   ```
+3. **Prepare Kubeconfig & Import into Saillet**:
+   K3s writes `/etc/rancher/k3s/k3s.yaml` with `server: https://127.0.0.1:6443`. Replace `127.0.0.1` with the reachable `<MASTER_IP>` (or load-balancer DNS):
+   ```sh
+   sudo sed "s/127.0.0.1/<MASTER_IP>/g" /etc/rancher/k3s/k3s.yaml > saillet-k3s.kubeconfig
+   ```
+   Paste the contents of `saillet-k3s.kubeconfig` into **Infrastructure -> Kubernetes -> `Import Cluster`**, then click **`Inspect Live`**.
+4. *(Optional)* Enroll **`saillet-agent`** on each K3s node via **Kubernetes -> Node Enrollment** so Saillet displays live host CPU/memory/disk telemetry and supports `cordon` / `drain` / `label` / `taint`.
+
+#### B. Setting Up a Standard Kubernetes Cluster (`kubeadm`) & Joining Worker Nodes
+
+1. **Prepare All Nodes (Control Plane + Workers)**:
+   - Install container runtime (`containerd` configured with `SystemdCgroup = true`), disable swap (`sudo swapoff -a` and remove swap from `/etc/fstab`), enable `br_netfilter` + IPv4 forwarding, and install `kubelet`, `kubeadm`, and `kubectl`.
+   - Ensure TCP `6443` (Kubernetes API) and CNI overlay ports are reachable between nodes, and TCP `6443` is reachable from the Saillet control plane.
+2. **Initialize the Control-Plane Node & Install CNI**:
+   ```sh
+   sudo kubeadm init --pod-network-cidr=10.244.0.0/16 --apiserver-advertise-address=<MASTER_IP>
+   mkdir -p $HOME/.kube
+   sudo cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
+   sudo chown $(id -u):$(id -g) $HOME/.kube/config
+
+   # Install a CNI plugin (example: Flannel; or apply Calico manifest)
+   kubectl apply -f https://github.com/flannel-io/flannel/releases/latest/download/kube-flannel.yml
+   ```
+3. **Join Additional Worker Nodes**:
+   On the control-plane node, print a fresh join command (or re-generate one when tokens expire after 24h):
+   ```sh
+   kubeadm token create --print-join-command
+   ```
+   Run the output command on every worker node:
+   ```sh
+   sudo kubeadm join <MASTER_IP>:6443 --token <TOKEN> --discovery-token-ca-cert-hash sha256:<CA_HASH>
+   ```
+   Verify all nodes become `Ready`:
+   ```sh
+   kubectl get nodes -o wide
+   ```
+4. **Export Inline-Cert Kubeconfig & Import into Saillet**:
+   ```sh
+   kubectl config view --raw --flatten > saillet-k8s.kubeconfig
+   ```
+   Verify `saillet-k8s.kubeconfig` contains inline `*-data` fields (`certificate-authority-data`, `client-certificate-data`, `client-key-data`) rather than `exec` or local file paths, then import it under **Infrastructure -> Kubernetes -> `Import Cluster`** and click **`Inspect Live`**.
+5. *(Optional)* Enroll **`saillet-agent`** on cluster nodes for host telemetry and node maintenance actions (`cordon`, `drain`, `label`, `taint`).
+
+#### C. Console Cluster Actions & Security Rules
 
 1. **`Import Cluster`** (`Encrypted Import Kubernetes Cluster`):
    - Enter `Cluster Name`, optional `API Endpoint` (`https://...`), and paste `Kubeconfig (YAML)` (max **128 KiB**).
@@ -642,6 +714,19 @@ Selecting a Kubernetes environment and clicking **`Runtime & Live Logs`** provid
      4. Writes `0600` `/etc/saillet-agent/agent.json` with `docker_socket: "/var/run/docker.sock"`.
      5. Runs `saillet-agent enroll --config /etc/saillet-agent/agent.json --token '<sab_...>'`.
      6. Installs and starts `/etc/systemd/system/saillet-agent.service` running `saillet-agent serve --config /etc/saillet-agent/agent.json`.
+   - **Running `saillet-agent` via Docker container (alternative to systemd binary)**:
+     If you prefer running the published image (`jamesshuai/saillet-agent:v0.1.0` or `ghcr.io/james-shuai/saillet-agent:v0.1.0`), mount `/etc/saillet-agent` (mode `0600` files owned by root with zero symlinks), `/var/lib/saillet-agent`, and `/var/run/docker.sock`:
+     ```sh
+     # 1. One-time enrollment
+     docker run --rm -v /etc/saillet-agent:/etc/saillet-agent -v /var/lib/saillet-agent:/var/lib/saillet-agent \
+       jamesshuai/saillet-agent:v0.1.0 enroll --config /etc/saillet-agent/agent.json --token '<sab_...>'
+
+     # 2. Long-running agent daemon
+     docker run -d --name saillet-agent --restart unless-stopped \
+       -v /etc/saillet-agent:/etc/saillet-agent -v /var/lib/saillet-agent:/var/lib/saillet-agent \
+       -v /var/run/docker.sock:/var/run/docker.sock \
+       jamesshuai/saillet-agent:v0.1.0 serve --config /etc/saillet-agent/agent.json
+     ```
 3. **Container Ownership & Port Governance**:
    - **`+ Register Container`**: Registers logical container ownership (`Target Node`, `Team`, `Container Name`, optional `Environment ID`).
    - **`+ Allocate Port`**: Reserves a `(host_ip, host_port, protocol=tcp)` slot on a node to prevent port collisions.
@@ -699,6 +784,13 @@ Under **`Settings -> Runners`** (`system_admin` only), manage project-scoped bui
 1. **`New Runner Pool`**: Specify `Pool Name`, `Target Architecture` (`amd64` or `arm64`), `Concurrency Slots` (`1–8`), and total capacity (strict minimum of **4 vCPU**, **8 GiB memory**, and **40 GiB scratch disk** per slot).
 2. **`Issue Enroll Token`**: Registers a named Runner identity (`optional pre-registered sha256:... key fingerprint`), minting a 15-minute bootstrap token and displaying an OpenSSL ECDSA P-256 CSR + `0600` `/etc/saillet-runner/runner.json` setup snippet (`POST https://<host>:8445/runner/v1/enroll`).
 3. **`Recovery Token`** / **`Revoke`** / **`Revoke Pool`**: Rebind expired runners (`Recovery Token`) or permanently invalidate runners/pools (`Revoke`).
+4. **Containerized Runner Image**: You can run either the `saillet-runner` binary or the published multi-arch container image (`jamesshuai/saillet-runner:v0.1.0` / `ghcr.io/james-shuai/saillet-runner:v0.1.0`), mounting `/etc/saillet-runner` (`0600` config & TLS files) separately from `/var/lib/saillet-runner` (`work_dir`):
+   ```sh
+   docker run --rm \
+     -v /etc/saillet-runner:/etc/saillet-runner:ro \
+     -v /var/lib/saillet-runner:/var/lib/saillet-runner \
+     jamesshuai/saillet-runner:v0.1.0 check --config /etc/saillet-runner/runner.json
+   ```
 
 #### `saillet-runner` `0600` Config Rules & CLI Subcommands
 
@@ -718,9 +810,9 @@ Under **`Settings -> Runners`** (`system_admin` only), manage project-scoped bui
 
 ### 8.5 Monitoring & Alerts (`/monitoring`)
 
-- **Node Telemetry**: Displays live Linux `/proc` CPU, Memory, and Disk percentages and write-protect status (`Enabled` / `No`) for every enrolled node. When a node stops heartbeating and transitions across `online` → `suspect` → `offline`, Saillet explicitly marks telemetry as **`Unknown`** (`未知`) rather than fabricating `0%` metrics or triggering false alert recovery.
-- **Threshold Alert Rules**: Click **`New Alert Rule`** (`新建告警规则`) to configure rules for **`CPU Usage (%)`**, **`Memory Usage (%)`**, **`Disk Usage (%)`**, or **`Node Offline`**, choosing severity (`Warning` / `Critical`), threshold, and sustained duration in seconds (`0` fires immediately). Rules can be toggled on/off, edited, or deleted.
-- **On-Demand Evaluation & Alert History**: Click **`Evaluate Alerts`** (`触发告警评估`) to run an immediate evaluation against latest telemetry (background evaluator also runs every 2s). View firing and auto-resolved records under **`Alert Event History`**.
+- **Node Telemetry**: Displays live Linux `/proc` CPU, Memory, and Disk percentages and write-protect status (`Enabled` / `No`) for every enrolled node. When a node stops heartbeating and transitions across `online` → `suspect` → `offline`, Saillet explicitly marks telemetry as **`Unknown`** rather than fabricating `0%` metrics or triggering false alert recovery.
+- **Threshold Alert Rules**: Click **`New Alert Rule`** to configure rules for **`CPU Usage (%)`**, **`Memory Usage (%)`**, **`Disk Usage (%)`**, or **`Node Offline`**, choosing severity (`Warning` / `Critical`), threshold, and sustained duration in seconds (`0` fires immediately). Rules can be toggled on/off, edited, or deleted.
+- **On-Demand Evaluation & Alert History**: Click **`Evaluate Alerts`** to run an immediate evaluation against latest telemetry (background evaluator also runs every 2s). View firing and auto-resolved records under **`Alert Event History`**.
 
 ![Monitoring & Alerts: Node Telemetry and Threshold Rules](./images/manual/en-US/09-monitoring.png)
 

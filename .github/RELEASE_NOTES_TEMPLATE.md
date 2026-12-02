@@ -1,6 +1,6 @@
 ## Saillet __VERSION__
 
-***Saillet · 轻帆 — A lighter way to ship.***
+***Saillet — A lighter way to ship.***
 
 Unified, security-first DevSecOps & Application Delivery platform in **Go** and **Vue 3** — bringing native Git hosting (Smart HTTP + SSH), Merge Requests, 7-step DAG CI pipelines, an EdDSA OCI `/v2/` governance gateway, AES-256-GCM secrets vault, Kubernetes/Docker delivery with live SSE logs, and TLS 1.3 mTLS Node Agents & Runners into three compact Go binaries.
 
