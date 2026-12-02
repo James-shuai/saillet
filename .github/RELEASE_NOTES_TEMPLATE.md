@@ -6,7 +6,7 @@ Unified, security-first DevSecOps & Application Delivery platform in **Go** and 
 
 ---
 
-### Quick Start (Docker / GHCR)
+### Quick Start (Docker Compose)
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/James-shuai/saillet/__VERSION__/docker-compose.yml
@@ -14,22 +14,15 @@ docker compose up -d
 docker compose logs saillet   # read the one-time generated admin password
 ```
 
-Open `http://localhost:8080` (or `http://localhost:8080/demo` for a zero-login preview).
+Open `http://localhost:8080` (or `http://localhost:8080/demo` for a zero-login preview). Set `SAILLET_IMAGE=ghcr.io/james-shuai/saillet:__VERSION__` to pull from GHCR instead of Docker Hub.
 
 ### Container Images (`linux/amd64`, `linux/arm64`)
 
-- Control Plane (Control UI + API + Git + OCI Gateway):
-  ```sh
-  docker pull ghcr.io/james-shuai/saillet:__VERSION__
-  ```
-- Build Runner (`saillet-runner`):
-  ```sh
-  docker pull ghcr.io/james-shuai/saillet-runner:__VERSION__
-  ```
-- Node Agent (`saillet-agent`):
-  ```sh
-  docker pull ghcr.io/james-shuai/saillet-agent:__VERSION__
-  ```
+| Component | Docker Hub (Default) | GitHub Container Registry (GHCR Mirror) |
+| :--- | :--- | :--- |
+| **Control Plane (`saillet`)** | `docker pull jamesshuai/saillet:__VERSION__` | `docker pull ghcr.io/james-shuai/saillet:__VERSION__` |
+| **Build Runner (`saillet-runner`)** | `docker pull jamesshuai/saillet-runner:__VERSION__` | `docker pull ghcr.io/james-shuai/saillet-runner:__VERSION__` |
+| **Node Agent (`saillet-agent`)** | `docker pull jamesshuai/saillet-agent:__VERSION__` | `docker pull ghcr.io/james-shuai/saillet-agent:__VERSION__` |
 
 ### Verify Downloaded Binary Archives
 

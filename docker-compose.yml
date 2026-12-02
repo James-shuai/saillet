@@ -6,7 +6,9 @@
 
 services:
   saillet:
-    image: ghcr.io/james-shuai/saillet:${SAILLET_VERSION:-v0.1.0}
+    # Default: Docker Hub (linux/amd64, linux/arm64)
+    # GHCR mirror: SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.0
+    image: ${SAILLET_IMAGE:-jamesshuai/saillet:v0.1.0}
     container_name: saillet
     restart: unless-stopped
     security_opt:

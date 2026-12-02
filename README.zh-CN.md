@@ -30,6 +30,53 @@ Saillet 用 **单一主控平面（`saillet`，约 45 MB）**、**隔离构建�
 
 ---
 
+## 快速开始（Docker Compose 三步启动）
+
+使用仓库根目录的 [`docker-compose.yml`](./docker-compose.yml) 即可在 3 步内拉取预编译多架构镜像（默认 **Docker Hub**：`jamesshuai/saillet:v0.1.0`，内置 SQLite WAL 与首次启动自动初始化，同时提供 **GHCR** 镜像源）：
+
+```sh
+# 1. 下载 docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/James-shuai/saillet/main/docker-compose.yml
+
+# 2. 后台启动 Saillet
+docker compose up -d
+
+# 3. 查看启动日志获取首次自动生成的管理员一次性密码
+docker compose logs saillet
+```
+
+- **登录控制台**：浏览器访问 `http://localhost:8080`，使用用户名 `admin` 与日志中打印的一次性密码登录（首次登录强制修改密码）。
+- **免登录体验**：访问 `http://localhost:8080/demo` 可直接体验全部控制台界面（浏览器示例数据）。
+- **完整使用教程**：登录后的项目创建、Git 托管、流水线构建、镜像扫描及 Kubernetes/Docker 发布步骤请参考 [平台详细操作手册](./docs/OPERATIONS_MANUAL.zh-CN.md)。
+
+### 常用 Docker Compose 环境变量
+
+| 环境变量 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `SAILLET_IMAGE` | `jamesshuai/saillet:v0.1.0` | 控制面镜像地址（改为 `ghcr.io/james-shuai/saillet:v0.1.0` 可切换为 GHCR） |
+| `SAILLET_HTTP_PORT` | `8080` | 宿主机映射的 Web 控制台、API、Git HTTP 与 `/v2/` 端口 |
+| `SAILLET_SSH_PORT` | `2222` | 宿主机映射的内置 Git SSH 端口 |
+| `SAILLET_PUBLIC_URL` | `http://localhost:8080` | 对外访问 Origin（配置 HTTPS 反向代理后需同步改写为 `https://...` 域名） |
+| `SAILLET_ADMIN_USERNAME` | `admin` | 首次启动初始化的管理员用户名 |
+| `SAILLET_ADMIN_PASSWORD` | *(首次自动生成)* | 可选预设初始密码（12–128 位）；留空则在首次启动日志中随机生成并打印一次 |
+
+```sh
+# 示例：改用 GHCR 镜像源、映射 18080 端口并预设初始密码启动
+SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.0 SAILLET_HTTP_PORT=18080 SAILLET_ADMIN_PASSWORD='ChangeMeNow123!' docker compose up -d
+```
+
+### 官方多架构镜像对照表（`linux/amd64`, `linux/arm64`）
+
+| 组件 | Docker Hub（默认） | GHCR 镜像源 |
+| :--- | :--- | :--- |
+| **控制面（`saillet`）** | `jamesshuai/saillet:v0.1.0` | `ghcr.io/james-shuai/saillet:v0.1.0` |
+| **构建执行端（`saillet-runner`）** | `jamesshuai/saillet-runner:v0.1.0` | `ghcr.io/james-shuai/saillet-runner:v0.1.0` |
+| **节点代理（`saillet-agent`）** | `jamesshuai/saillet-agent:v0.1.0` | `ghcr.io/james-shuai/saillet-agent:v0.1.0` |
+
+> 如需对接 PostgreSQL 16 与 Zot OCI 仓库的多主机生产部署，请参考 [`deploy/compose.yaml`](./deploy/compose.yaml)。
+
+---
+
 ## 系统架构与核心能力
 
 ```mermaid
@@ -160,20 +207,7 @@ Saillet 严格区分“已完成编码与沙箱测试的能力”与“尚待外
 
 ---
 
-## 快速开始
-
-### Docker Compose（GHCR 一键启动，推荐体验）
-
-使用根目录 [`docker-compose.yml`](./docker-compose.yml) 直接拉取并启动多架构镜像（`ghcr.io/james-shuai/saillet:v0.1.0`，内置 SQLite WAL 与首次启动自动初始化）：
-
-```sh
-curl -fsSLO https://raw.githubusercontent.com/James-shuai/saillet/v0.1.0/docker-compose.yml
-docker compose up -d
-docker compose logs saillet   # 查看首次启动自动生成的一次性管理员密码
-```
-
-- 浏览器访问 `http://localhost:8080`，使用 `admin` 与日志中打印的一次性密码登录（或直接访问 `http://localhost:8080/demo` 免登录体验界面预览）。
-- 如需对接 PostgreSQL 16 与 Zot OCI 仓库的生产多主机部署，请参考 [`deploy/compose.yaml`](./deploy/compose.yaml)。
+## 源码构建与生产部署
 
 ### 方案 A：本机体验（单二进制 + 内嵌 SQLite + `/demo`）
 

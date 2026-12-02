@@ -30,6 +30,53 @@ Saillet solves this with **one cohesive control plane (`saillet`, ~45 MB)**, **i
 
 ---
 
+## Quick Start (Docker Compose)
+
+Launch the prebuilt multi-arch control plane image (**Docker Hub** default: `jamesshuai/saillet:v0.1.0`; **GHCR** mirror supported) with embedded SQLite (WAL) and automatic first-boot initialization in 3 steps:
+
+```sh
+# 1. Download docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/James-shuai/saillet/main/docker-compose.yml
+
+# 2. Start Saillet in the background
+docker compose up -d
+
+# 3. Inspect startup logs to get the one-time generated admin password
+docker compose logs saillet
+```
+
+- **Sign in**: Open `http://localhost:8080` with username `admin` and the one-time password printed in the logs (first login requires setting a new password).
+- **Zero-Login Preview**: Visit `http://localhost:8080/demo` to explore the full console in browser preview mode.
+- **Usage Guide**: See the [Operations & User Manual](./docs/OPERATIONS_MANUAL.md) for projects, Git, pipelines, OCI registry, Kubernetes/Docker delivery, and Runner/Agent enrollment.
+
+### Common Docker Compose Environment Variables
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `SAILLET_IMAGE` | `jamesshuai/saillet:v0.1.0` | Control plane image (`ghcr.io/james-shuai/saillet:v0.1.0` to pull from GHCR instead) |
+| `SAILLET_HTTP_PORT` | `8080` | Host port mapped to the Web console, REST API, Smart HTTP Git & `/v2/` gateway |
+| `SAILLET_SSH_PORT` | `2222` | Host port mapped to the built-in Git SSH server |
+| `SAILLET_PUBLIC_URL` | `http://localhost:8080` | External origin URL (set to your `https://...` domain behind a reverse proxy) |
+| `SAILLET_ADMIN_USERNAME` | `admin` | Initial administrator username created on first boot |
+| `SAILLET_ADMIN_PASSWORD` | *(auto-generated once)* | Optional initial password (12–128 chars); printed once in logs if left empty |
+
+```sh
+# Example: pull from GHCR mirror on port 18080 with a preset initial password
+SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.0 SAILLET_HTTP_PORT=18080 SAILLET_ADMIN_PASSWORD='ChangeMeNow123!' docker compose up -d
+```
+
+### Official Container Images (`linux/amd64`, `linux/arm64`)
+
+| Component | Docker Hub (Default) | GHCR Mirror |
+| :--- | :--- | :--- |
+| **Control Plane (`saillet`)** | `jamesshuai/saillet:v0.1.0` | `ghcr.io/james-shuai/saillet:v0.1.0` |
+| **Build Runner (`saillet-runner`)** | `jamesshuai/saillet-runner:v0.1.0` | `ghcr.io/james-shuai/saillet-runner:v0.1.0` |
+| **Node Agent (`saillet-agent`)** | `jamesshuai/saillet-agent:v0.1.0` | `ghcr.io/james-shuai/saillet-agent:v0.1.0` |
+
+> For multi-host production deployments with PostgreSQL 16 and Zot, see [`deploy/compose.yaml`](./deploy/compose.yaml).
+
+---
+
 ## Architecture & Core Capabilities
 
 ```mermaid
@@ -161,20 +208,7 @@ Saillet is engineered with strict honesty about what is implemented vs. external
 
 ---
 
-## Quick Start
-
-### Docker Compose (GHCR — Recommended for Quick Trial)
-
-Pull and launch the prebuilt multi-arch image (`ghcr.io/james-shuai/saillet:v0.1.0`) with [`docker-compose.yml`](./docker-compose.yml) (embedded SQLite WAL + automatic first-boot initialization):
-
-```sh
-curl -fsSLO https://raw.githubusercontent.com/James-shuai/saillet/v0.1.0/docker-compose.yml
-docker compose up -d
-docker compose logs saillet   # check the generated one-time admin password on first boot
-```
-
-- Open `http://localhost:8080` and sign in with `admin` and the one-time password printed in the logs (or visit `http://localhost:8080/demo` for a zero-login UI preview).
-- For multi-host production deployments with PostgreSQL 16 and Zot, see [`deploy/compose.yaml`](./deploy/compose.yaml).
+## Build from Source & Production Deployment
 
 ### Option A: Local Evaluation (Single Binary + Embedded SQLite + `/demo`)
 
