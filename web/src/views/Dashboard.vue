@@ -6,15 +6,14 @@ import { useSession } from "../stores/session";
 import Icon from "../components/Icon.vue";
 import Badge from "../components/Badge.vue";
 import Empty from "../components/Empty.vue";
-import { runs, environments, activities, providers, tone } from "../data";
+import { tone } from "../data";
 import { isZh, t } from "../utils/i18n";
-import { tAuditAction, tRuntime, tStatus } from "../utils/labels";
+import { tAuditAction, tStatus } from "../utils/labels";
 const props = defineProps<{
-  demo: boolean;
   stats: any;
   search: string;
-  environment: string;
-  resource: string;
+  environment?: string;
+  resource?: string;
 }>();
 const emit = defineEmits<{ navigate: [page: string] }>();
 const s = useSession();
@@ -23,7 +22,6 @@ const auditsLoading = ref(false);
 const userMap = ref<Record<string, string>>({});
 
 async function loadLiveAudits() {
-  if (props.demo) return;
   auditsLoading.value = true;
   if (s.user?.id && s.user?.username) {
     userMap.value = { ...userMap.value, [s.user.id]: s.user.username };
@@ -44,7 +42,7 @@ async function loadLiveAudits() {
       liveAudits.value = auditsRes.value?.items || [];
     }
   } catch {
-    // 忽略首页审计摘要加载异常，不影响工作台主视图
+    // ignore dashboard audit summary fetch errors
   } finally {
     auditsLoading.value = false;
   }
@@ -114,134 +112,50 @@ const filteredLiveAudits = computed(() => {
 });
 
 onMounted(loadLiveAudits);
-watch(() => [props.demo, s.projectId, s.user?.id], loadLiveAudits);
+watch(() => [s.projectId, s.user?.id], loadLiveAudits);
 
 const cards = computed(() => [
   {
     title: t("应用环境", "Environments"),
-    value: props.demo ? 12 : props.stats.environments,
+    value: props.stats.environments,
     icon: "Box",
-    note: props.demo
-      ? t("11 健康", "11 healthy")
-      : props.stats.environments != null
+    note:
+      props.stats.environments != null
         ? t("当前已登记的应用环境", "Registered environments")
         : t("尚未接入", "Not connected"),
-    extra: props.demo ? t("1 待确认", "1 unverified") : "",
     target: "applications",
   },
   {
     title: t("今日流水线", "Pipelines Today"),
-    value: props.demo ? 24 : props.stats.runs_today,
+    value: props.stats.runs_today,
     icon: "Workflow",
-    note: props.demo
-      ? t("22 成功", "22 passed")
-      : props.stats.runs_today != null
+    note:
+      props.stats.runs_today != null
         ? t("今日累计运行次数", "Runs today")
         : t("尚未接入", "Not connected"),
-    extra: props.demo ? t("2 运行中", "2 running") : "",
     target: "pipelines",
   },
   {
     title: t("Docker 主机", "Docker Hosts"),
-    value: props.demo ? 3 : props.stats.docker_hosts,
+    value: props.stats.docker_hosts,
     icon: "Server",
-    note: props.demo
-      ? t("3 在线", "3 online")
-      : props.stats.docker_hosts != null
+    note:
+      props.stats.docker_hosts != null
         ? t("已接入的 Docker 宿主机", "Connected Docker hosts")
         : t("尚未接入", "Not connected"),
-    extra: "",
     target: "docker",
   },
   {
     title: t("Kubernetes 集群", "Kubernetes Clusters"),
-    value: props.demo ? 2 : props.stats.clusters,
+    value: props.stats.clusters,
     icon: "Network",
-    note: props.demo
-      ? t("2 就绪", "2 ready")
-      : props.stats.clusters != null
+    note:
+      props.stats.clusters != null
         ? t("已接入的 Kubernetes 集群", "Connected Kubernetes clusters")
         : t("尚未接入", "Not connected"),
-    extra: "",
     target: "kubernetes",
   },
 ]);
-const filteredRuns = computed(() =>
-  props.demo ? runs.filter((r) => r.name.includes(props.search)) : [],
-);
-const targets = computed(() =>
-  props.demo
-    ? environments.filter(
-        (e) =>
-          e.name.includes(props.search) &&
-          (props.resource === "all" ||
-            (props.resource === "docker"
-              ? e.type === "Docker"
-              : e.type !== "Docker")) &&
-          (props.environment === "all" ||
-            (props.environment === "production"
-              ? e.project === "生产"
-              : e.project === "测试")),
-      )
-    : [],
-);
-function provider(id: string) {
-  return providers.find((p) => p.id === id)!;
-}
-function providerLabel(id: string) {
-  if (id === "internal") return t("内置 Git", "Built-in Git");
-  if (id === "codeup") return t("阿里云效", "Aliyun Codeup");
-  if (id === "generic") return t("通用 Git", "Generic Git");
-  return provider(id).short;
-}
-function demoStatusLabel(status: string) {
-  if (status === "待审批") return t("排队中", "Queued");
-  if (status === "成功") return t("成功", "Succeeded");
-  if (status === "在线") return t("在线", "Online");
-  if (status === "就绪") return t("就绪", "Ready");
-  return tStatus(status);
-}
-function demoDurationLabel(duration: string) {
-  if (isZh.value) return duration;
-  return duration.replace("分", "m ").replace("秒", "s");
-}
-function demoProjectLabel(project: string) {
-  if (project === "订单中心") return t("订单中心", "Order Center");
-  if (project === "测试") return t("测试", "Testing");
-  if (project === "生产") return t("生产", "Production");
-  return project;
-}
-function demoEnvTypeLabel(typeStr: string) {
-  if (typeStr === "Docker") return tRuntime("Docker");
-  if (typeStr === "K3s · 平台安装") {
-    return t("K3s · 平台安装", "K3s · Managed");
-  }
-  if (typeStr === "Kubernetes · 已有集群") {
-    return t("Kubernetes · 已有集群", "Kubernetes · Imported");
-  }
-  return tRuntime(typeStr);
-}
-const DEMO_ACTIVITY_EN: Record<string, { title: string; detail: string; time: string }> = {
-  "order-api 产物推送完成": {
-    title: "order-api artifact pushed",
-    detail: "Pipeline order-api #128 finished pushing artifact",
-    time: "9m ago",
-  },
-  "k8s-prod 健康检查通过": {
-    title: "k8s-prod health check passed",
-    detail: "All critical cluster components are healthy",
-    time: "21m ago",
-  },
-  "镜像保留策略执行完成": {
-    title: "Image retention policy completed",
-    detail: "Cleaned up 5 expired images, reclaimed 3.2 GiB",
-    time: "37m ago",
-  },
-};
-function demoActivity(a: { title: string; detail: string; time: string }) {
-  if (isZh.value) return a;
-  return DEMO_ACTIVITY_EN[a.title] || a;
-}
 </script>
 <template>
   <div class="page-heading">
@@ -280,7 +194,7 @@ function demoActivity(a: { title: string; detail: string; time: string }) {
   </div>
   <div class="stat-grid">
     <button
-      v-for="(card, i) in cards"
+      v-for="card in cards"
       :key="card.target"
       class="stat-card panel"
       @click="emit('navigate', card.target)"
@@ -290,32 +204,9 @@ function demoActivity(a: { title: string; detail: string; time: string }) {
         <h3>{{ card.title }}</h3>
         <strong class="stat-number">{{ card.value ?? "—" }}</strong>
         <div class="stat-meta">
-          <span :class="{ 'live-dot': demo }">{{ card.note }}</span
-          ><span v-if="card.extra" class="amber-dot">{{ card.extra }}</span>
+          <span>{{ card.note }}</span>
         </div>
       </div>
-      <svg v-if="demo" class="sparkline" viewBox="0 0 76 34" aria-hidden="true">
-        <defs>
-          <linearGradient :id="'linefill' + i" x1="0" y1="0" x2="0" y2="1">
-            <stop
-              offset="0%"
-              :stop-color="i % 2 ? '#57b55a' : '#5264ed'"
-              stop-opacity=".16"
-            />
-            <stop offset="100%" stop-color="white" stop-opacity="0" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M0 30 L10 26 L19 27 L29 19 L39 20 L49 23 L60 17 L75 8 V34 H0Z"
-          :fill="'url(#linefill' + i + ')'"
-        />
-        <path
-          d="M0 30 L10 26 L19 27 L29 19 L39 20 L49 23 L60 17 L75 8"
-          fill="none"
-          :stroke="i % 2 ? '#57b55a' : '#5264ed'"
-          stroke-width="1.8"
-        />
-      </svg>
     </button>
   </div>
   <div class="dashboard-grid">
@@ -331,61 +222,8 @@ function demoActivity(a: { title: string; detail: string; time: string }) {
         </button>
       </div>
       <div class="table-wrap">
-        <table v-if="filteredRuns.length">
-          <thead>
-            <tr>
-              <th>{{ t("流水线", "Pipeline") }}</th>
-              <th>{{ t("代码源", "Source") }}</th>
-              <th>{{ t("分支 · 提交", "Branch · Commit") }}</th>
-              <th>{{ t("状态", "Status") }}</th>
-              <th>{{ t("耗时", "Duration") }}</th>
-              <th>{{ t("操作", "Action") }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in filteredRuns" :key="r.id">
-              <td>
-                <button class="link" @click="emit('navigate', 'pipelines')">
-                  {{ r.name }}
-                </button>
-              </td>
-              <td>
-                <span class="provider"
-                  ><Icon
-                    :name="provider(r.provider).icon"
-                    :style="{ color: provider(r.provider).color }"
-                    :size="16"
-                  />{{ providerLabel(r.provider) }}</span
-                >
-              </td>
-              <td>
-                <span class="inline"
-                  ><Icon name="GitBranch" :size="13" /><code>{{
-                    r.branch
-                  }}</code
-                  ><span class="separator">·</span
-                  ><code class="code-chip">{{ r.commit }}</code></span
-                >
-              </td>
-              <td>
-                <Badge :text="demoStatusLabel(r.status)" :tone="tone(r.status)" />
-              </td>
-              <td class="nowrap">{{ demoDurationLabel(r.duration) }}</td>
-              <td>
-                <button class="link" @click="emit('navigate', 'pipelines')">
-                  {{ t("查看", "View") }}
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
         <Empty
-          v-else
-          :title="
-            demo
-              ? t('未找到匹配的流水线', 'No matching pipelines')
-              : t('还没有流水线运行记录', 'No pipeline runs yet')
-          "
+          :title="t('还没有流水线运行记录', 'No pipeline runs yet')"
           :description="
             t(
               '接入代码仓库并配置独立 Runner 后，在这里追踪构建。',
@@ -404,26 +242,7 @@ function demoActivity(a: { title: string; detail: string; time: string }) {
       <div class="panel-title">
         <h2>{{ t("运行提醒", "Runtime Alerts") }}</h2>
       </div>
-      <template v-if="demo"
-        ><button class="todo-heading" @click="emit('navigate', 'applications')">
-          <Icon name="Rocket" :size="18" /><b>{{
-            t("应用直接发布", "Direct App Releases")
-          }}</b
-          ><Icon class="push-right" name="ChevronRight" :size="14" /></button
-        ><button
-          class="warning-strip"
-          @click="emit('navigate', 'applications')"
-        >
-          <Icon name="TriangleAlert" :size="16" /><span
-            >{{
-              t(
-                "1 个环境等待目标状态确认",
-                "1 environment awaiting target status verification",
-              )
-            }}</span
-          ><Icon name="ChevronRight" :size="14" /></button></template
-      ><Empty
-        v-else
+      <Empty
         :title="t('运行状态正常', 'All Clear')"
         :description="
           t(
@@ -437,79 +256,11 @@ function demoActivity(a: { title: string; detail: string; time: string }) {
     <section class="panel">
       <div class="panel-title">
         <h2>{{ t("运行环境", "Environments") }}</h2>
-        <small>{{
-          demo
-            ? t("指标更新于 10:24:30", "Metrics updated at 10:24:30")
-            : t("尚未连接指标采集源", "No telemetry source connected")
-        }}</small>
+        <small>{{ t("尚未连接指标采集源", "No telemetry source connected") }}</small>
       </div>
       <div class="table-wrap">
-        <table v-if="targets.length">
-          <thead>
-            <tr>
-              <th>{{ t("名称", "Name") }}</th>
-              <th>{{ t("类型", "Type") }}</th>
-              <th>{{ t("所属项目", "Project") }}</th>
-              <th>{{ t("状态", "Status") }}</th>
-              <th>{{ t("资源使用 / 规模", "Usage / Scale") }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="e in targets" :key="e.id">
-              <td>
-                <button
-                  class="link"
-                  @click="
-                    emit(
-                      'navigate',
-                      e.type === 'Docker' ? 'docker' : 'kubernetes',
-                    )
-                  "
-                >
-                  {{ e.name }}
-                </button>
-              </td>
-              <td>
-                <span class="inline"
-                  ><Icon
-                    :name="e.type === 'Docker' ? 'Container' : 'Network'"
-                    :size="15"
-                    :style="{
-                      color: e.type === 'Docker' ? '#2695cd' : '#466ce8',
-                    }"
-                  />{{ demoEnvTypeLabel(e.type) }}</span
-                >
-              </td>
-              <td>{{ demoProjectLabel(e.project) }}</td>
-              <td>
-                <span class="live-dot">{{ demoStatusLabel(e.status) }}</span>
-              </td>
-              <td>
-                <div v-if="e.cpu !== undefined" class="usage-inline">
-                  <span>CPU {{ e.cpu }}%</span>
-                  <div class="mini-progress">
-                    <i :style="{ width: e.cpu + '%' }" />
-                  </div>
-                  <span>{{ t("内存", "Mem") }} {{ e.memory }}%</span>
-                  <div class="mini-progress">
-                    <i :style="{ width: e.memory + '%' }" />
-                  </div>
-                </div>
-                <span v-else
-                  >{{ e.nodes }} {{ t("节点", "nodes") }} / {{ e.workloads }}
-                  {{ t("工作负载", "workloads") }}</span
-                >
-              </td>
-            </tr>
-          </tbody>
-        </table>
         <Empty
-          v-else
-          :title="
-            demo
-              ? t('当前范围暂无运行环境', 'No environments in current scope')
-              : t('连接你的第一个运行环境', 'Connect your first environment')
-          "
+          :title="t('连接你的第一个运行环境', 'Connect your first environment')"
           :description="
             t(
               '统一管理 Docker 主机、K3s 和已有 Kubernetes 集群。',
@@ -523,9 +274,8 @@ function demoActivity(a: { title: string; detail: string; time: string }) {
     <section class="panel">
       <div class="panel-title">
         <div class="inline">
-          <h2>{{ demo ? t("交付动态", "Delivery Activity") : t("操作记录", "Audit Logs") }}</h2>
+          <h2>{{ t("操作记录", "Audit Logs") }}</h2>
           <el-tooltip
-            v-if="!demo"
             :content="
               t(
                 '汇总系统内发布、配置、镜像、集群及执行器等关键变更记录，鼠标悬停可查看原始事件码',
@@ -537,7 +287,7 @@ function demoActivity(a: { title: string; detail: string; time: string }) {
             <Icon name="Info" :size="14" class="muted" />
           </el-tooltip>
         </div>
-        <div v-if="!demo" class="inline">
+        <div class="inline">
           <el-tooltip
             :content="t('刷新最近操作记录', 'Refresh recent audit logs')"
             placement="top"
@@ -556,17 +306,7 @@ function demoActivity(a: { title: string; detail: string; time: string }) {
           </button>
         </div>
       </div>
-      <div v-if="demo" class="timeline">
-        <div v-for="a in activities" :key="a.title" class="timeline-item">
-          <Icon name="CircleCheck" :size="17" />
-          <div>
-            <strong>{{ demoActivity(a).title }}</strong>
-            <p>{{ demoActivity(a).detail }}</p>
-          </div>
-          <small>{{ demoActivity(a).time }}</small>
-        </div>
-      </div>
-      <div v-else class="table-wrap">
+      <div class="table-wrap">
         <table v-if="filteredLiveAudits.length">
           <thead>
             <tr>

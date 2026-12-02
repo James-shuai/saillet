@@ -10,7 +10,6 @@ export const router = createRouter({
   ],
 });
 router.beforeEach(async (to) => {
-  if (to.path.startsWith("/demo")) return true;
   const s = useSession();
   if (!s.loaded) await s.me();
   if (!s.user && to.path !== "/login") return "/login";

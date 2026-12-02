@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix='saillet-smoke-') as tmp:
             assert result.returncode==0 and result.stdout.strip()=='true'
             assert request('/api/v1/repositories/'+rid+'/refs')[1]['data']['items']==[]
             assert request('/api/v1/environments/not-implemented/releases',{},'not-real-release')[0]==404
-            status,html,_=request('/demo');assert status==200 and b'/assets/' in html
+            status,html,_=request('/login');assert status==200 and b'/assets/' in html
             import re
             for asset in re.findall(rb'(?:src|href)="(/assets/[^\"]+)"',html):assert request(asset.decode())[0]==200
             assert request('/api/v1/auth/logout',{})[0]==200

@@ -36,6 +36,8 @@ func (a *API) registerClusterRoutes(auth *gin.RouterGroup) {
 	auth.POST("/clusters/:id/import", a.importCluster)
 	auth.POST("/clusters/:id/preflight", a.preflightCluster)
 	auth.POST("/clusters/:id/install-stage", a.runClusterInstallStage)
+	auth.POST("/clusters/:id/bootstrap-command", a.createClusterBootstrapCommand)
+	auth.POST("/clusters/:id/join-config", a.saveClusterJoinConfig)
 	auth.GET("/clusters/:id/nodes", a.listClusterNodes)
 	auth.POST("/clusters/:id/enrollments", a.createNodeEnrollment)
 
@@ -182,6 +184,17 @@ func stripOneTimeSecrets(value any) any {
 		safe.BootstrapToken = ""
 		safe.RecoveryToken = ""
 		return &safe
+	case *application.BootstrapCommandResult:
+		safe := *v
+		if safe.BootstrapToken != "" {
+			safe.Command = strings.ReplaceAll(safe.Command, safe.BootstrapToken, "<ONE_TIME_TOKEN_ALREADY_ISSUED>")
+		}
+		safe.BootstrapToken = ""
+		if v.Enrollment != nil {
+			enrCopy := *v.Enrollment
+			safe.Enrollment = &enrCopy
+		}
+		return &safe
 	case *application.RegistryRobotSecretResult:
 		safe := *v
 		safe.Secret = ""
@@ -207,6 +220,15 @@ func annotateSecretAvailability(value any, replay bool) any {
 			delete(payload, "recovery_token")
 		}
 		return payload
+	}
+	if _, hasCmd := payload["command"]; hasCmd {
+		if _, hasEnr := payload["enrollment"]; hasEnr {
+			payload["secret_available"] = !replay
+			if replay {
+				delete(payload, "bootstrap_token")
+			}
+			return payload
+		}
 	}
 	if _, ok := payload["robot"]; ok {
 		payload["secret_available"] = !replay
@@ -264,17 +286,21 @@ func (a *API) listClusters(c *gin.Context) {
 		next = items[99].ID
 		items = items[:100]
 	}
+	for i := range items {
+		items[i].HasJoinConfig = len(items[i].JoinCiphertext) > 0
+	}
 	a.ok(c, 200, gin.H{"items": items, "next_cursor": next})
 }
 
 func (a *API) createManagedCluster(c *gin.Context) {
 	var in struct {
-		ProjectID    string `json:"project_id"`
-		Name         string `json:"name"`
-		RuntimeKind  string `json:"runtime_kind"`
-		Distribution string `json:"distribution"`
-		Topology     string `json:"topology"`
-		APIEndpoint  string `json:"api_endpoint"`
+		ProjectID       string `json:"project_id"`
+		Name            string `json:"name"`
+		RuntimeKind     string `json:"runtime_kind"`
+		Distribution    string `json:"distribution"`
+		Topology        string `json:"topology"`
+		APIEndpoint     string `json:"api_endpoint"`
+		BootstrapMethod string `json:"bootstrap_method"`
 	}
 	if !a.bind(c, &in) {
 		return
@@ -284,13 +310,14 @@ func (a *API) createManagedCluster(c *gin.Context) {
 	}
 	a.clusterWrite(c, in, func(tx *gorm.DB) (any, int, error) {
 		cluster, err := application.CreateManagedCluster(tx, application.CreateClusterInput{
-			ProjectID:    in.ProjectID,
-			Name:         in.Name,
-			RuntimeKind:  in.RuntimeKind,
-			Distribution: in.Distribution,
-			Topology:     in.Topology,
-			APIEndpoint:  in.APIEndpoint,
-			CreatedBy:    user(c).ID,
+			ProjectID:       in.ProjectID,
+			Name:            in.Name,
+			RuntimeKind:     in.RuntimeKind,
+			Distribution:    in.Distribution,
+			Topology:        in.Topology,
+			APIEndpoint:     in.APIEndpoint,
+			BootstrapMethod: in.BootstrapMethod,
+			CreatedBy:       user(c).ID,
 		})
 		if err != nil {
 			return nil, 0, err
@@ -304,15 +331,17 @@ func (a *API) getCluster(c *gin.Context) {
 	if !ok {
 		return
 	}
+	cluster.HasJoinConfig = len(cluster.JoinCiphertext) > 0
 	var capRecord domain.ClusterCapability
 	var capPtr *domain.ClusterCapability
 	if a.DB.First(&capRecord, "cluster_id = ?", cluster.ID).Error == nil {
 		capPtr = &capRecord
 	}
 	a.ok(c, 200, gin.H{
-		"cluster":        cluster,
-		"capabilities":   capPtr,
-		"has_kubeconfig": len(cluster.KubeconfigCiphertext) > 0,
+		"cluster":         cluster,
+		"capabilities":    capPtr,
+		"has_kubeconfig":  len(cluster.KubeconfigCiphertext) > 0,
+		"has_join_config": cluster.HasJoinConfig,
 	})
 }
 
@@ -522,16 +551,17 @@ func (a *API) updateCluster(c *gin.Context) {
 		return
 	}
 	var in struct {
-		Name         *string `json:"name"`
-		Distribution *string `json:"distribution"`
-		Topology     *string `json:"topology"`
-		APIEndpoint  *string `json:"api_endpoint"`
-		Kubeconfig   *string `json:"kubeconfig"`
+		Name            *string `json:"name"`
+		Distribution    *string `json:"distribution"`
+		Topology        *string `json:"topology"`
+		APIEndpoint     *string `json:"api_endpoint"`
+		BootstrapMethod *string `json:"bootstrap_method"`
+		Kubeconfig      *string `json:"kubeconfig"`
 	}
 	if !a.bind(c, &in) {
 		return
 	}
-	a.clusterWrite(c, gin.H{"cluster_id": cluster.ID, "name": in.Name, "distribution": in.Distribution, "topology": in.Topology, "api_endpoint": in.APIEndpoint, "has_kubeconfig": in.Kubeconfig != nil && strings.TrimSpace(*in.Kubeconfig) != ""}, func(tx *gorm.DB) (any, int, error) {
+	a.clusterWrite(c, gin.H{"cluster_id": cluster.ID, "name": in.Name, "distribution": in.Distribution, "topology": in.Topology, "api_endpoint": in.APIEndpoint, "bootstrap_method": in.BootstrapMethod, "has_kubeconfig": in.Kubeconfig != nil && strings.TrimSpace(*in.Kubeconfig) != ""}, func(tx *gorm.DB) (any, int, error) {
 		var cur domain.Cluster
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&cur, "id = ?", cluster.ID).Error; err != nil {
 			return nil, 0, problem(404, "NOT_FOUND", "集群不存在")
@@ -583,6 +613,16 @@ func (a *API) updateCluster(c *gin.Context) {
 				ep = validated
 			}
 			updates["api_endpoint"] = ep
+		}
+		if in.BootstrapMethod != nil {
+			bm, bmErr := application.ValidateBootstrapMethod(*in.BootstrapMethod, true)
+			if bmErr != nil {
+				return nil, 0, bmErr
+			}
+			if cur.RuntimeKind == "docker" && bm != "" {
+				return nil, 0, problem(422, "VALIDATION_FAILED", "仅 Kubernetes 集群支持引导安装方式")
+			}
+			updates["bootstrap_method"] = bm
 		}
 		if in.Kubeconfig != nil && strings.TrimSpace(*in.Kubeconfig) != "" {
 			if cur.RuntimeKind != "kubernetes" {
@@ -839,6 +879,94 @@ func (a *API) createNodeEnrollment(c *gin.Context) {
 		}
 		a.populateAgentBootstrapMetadata(res)
 		return res, 201, audit(tx, c, user(c).ID, cluster.ProjectID, "node.enrollment.create", res.Node.ID, "succeeded")
+	})
+}
+
+func (a *API) createClusterBootstrapCommand(c *gin.Context) {
+	cluster, ok := a.loadClusterForAction(c, c.Param("id"), "project:edit")
+	if !ok {
+		return
+	}
+	var in struct {
+		Role            string `json:"role"`
+		Mode            string `json:"mode"`
+		Mirror          string `json:"mirror"`
+		NodeName        string `json:"node_name"`
+		Architecture    string `json:"architecture"`
+		ExistingCluster bool   `json:"existing_cluster"`
+		PodCIDR         string `json:"pod_cidr"`
+		K3sImage        string `json:"k3s_image"`
+	}
+	if !a.bind(c, &in) {
+		return
+	}
+	agentCAPEM := ""
+	if a.AgentAuthority != nil {
+		agentCAPEM = string(a.AgentAuthority.CAPEM())
+	}
+	serverCAPEM := resolveAgentServerCAPEM()
+	agentEndpoint := resolveAgentPublicEndpoint(a.PublicURL)
+
+	a.clusterWrite(c, gin.H{"cluster_id": cluster.ID, "input": in}, func(tx *gorm.DB) (any, int, error) {
+		res, err := application.GenerateClusterBootstrapCommand(tx, application.GenerateBootstrapCommandInput{
+			ClusterID:       cluster.ID,
+			Role:            in.Role,
+			Mode:            in.Mode,
+			Mirror:          in.Mirror,
+			NodeName:        in.NodeName,
+			Architecture:    in.Architecture,
+			ExistingCluster: in.ExistingCluster,
+			PodCIDR:         in.PodCIDR,
+			K3sImage:        in.K3sImage,
+			CreatedBy:       user(c).ID,
+			PublicURL:       a.PublicURL,
+			AgentEndpoint:   agentEndpoint,
+			AgentCAPEM:      agentCAPEM,
+			ServerCAPEM:     serverCAPEM,
+		})
+		if err != nil {
+			return nil, 0, err
+		}
+		return res, 201, audit(tx, c, user(c).ID, cluster.ProjectID, "cluster.bootstrap_command", res.Node.ID, "succeeded")
+	})
+}
+
+func (a *API) saveClusterJoinConfig(c *gin.Context) {
+	cluster, ok := a.loadClusterForAction(c, c.Param("id"), "project:edit")
+	if !ok {
+		return
+	}
+	var in struct {
+		Method      string `json:"method"`
+		MasterURL   string `json:"master_url"`
+		JoinToken   string `json:"join_token"`
+		CACertHash  string `json:"ca_cert_hash"`
+		JoinCommand string `json:"join_command"`
+	}
+	if !a.bind(c, &in) {
+		return
+	}
+	reqDigest := gin.H{
+		"cluster_id":        cluster.ID,
+		"method":            in.Method,
+		"master_url":        in.MasterURL,
+		"join_token_hash":   application.Hash(in.JoinToken),
+		"ca_cert_hash":      in.CACertHash,
+		"join_command_hash": application.Hash(in.JoinCommand),
+	}
+	a.clusterWrite(c, reqDigest, func(tx *gorm.DB) (any, int, error) {
+		res, err := application.SaveClusterJoinConfig(tx, a.SecretVault, application.SaveClusterJoinConfigInput{
+			ClusterID:   cluster.ID,
+			Method:      in.Method,
+			MasterURL:   in.MasterURL,
+			JoinToken:   in.JoinToken,
+			CACertHash:  in.CACertHash,
+			JoinCommand: in.JoinCommand,
+		})
+		if err != nil {
+			return nil, 0, err
+		}
+		return res, 200, audit(tx, c, user(c).ID, cluster.ProjectID, "cluster.join_config.save", cluster.ID, "succeeded")
 	})
 }
 

@@ -280,6 +280,29 @@ func readTokenFlag(token, tokenFile string) (string, error) {
 	return strings.TrimSpace(string(raw)), nil
 }
 
+func readOptionalTextFlag(inline, filePath string, maxBytes int64) (string, error) {
+	if strings.TrimSpace(inline) != "" {
+		return strings.TrimSpace(inline), nil
+	}
+	if strings.TrimSpace(filePath) == "" {
+		return "", nil
+	}
+	info, err := os.Lstat(filePath)
+	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() > maxBytes {
+		return "", invalid("INVALID_INPUT_FILE")
+	}
+	f, err := os.OpenFile(filePath, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return "", invalid("INVALID_INPUT_FILE")
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil || int64(len(raw)) > maxBytes {
+		return "", invalid("INVALID_INPUT_FILE")
+	}
+	return strings.TrimSpace(string(raw)), nil
+}
+
 func collectBoundedMetrics(ctx context.Context, stateDir, dockerSocket string, seq int64) agentclient.MetricSample {
 	now := time.Now().UTC()
 	hm := agentdocker.CollectHostMetrics(stateDir)
@@ -576,7 +599,7 @@ func errorCode(err error) string {
 
 func run(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
-		_, err := fmt.Fprintln(out, "Usage: saillet-agent enroll --config FILE (--token TOKEN | --token-file FILE)\n       saillet-agent renew --config FILE\n       saillet-agent recover --config FILE (--token TOKEN | --token-file FILE)\n       saillet-agent fingerprint [--key /etc/saillet-agent/agent.key]\n       saillet-agent poll-once --config FILE\n       saillet-agent report-metrics --config FILE\n       saillet-agent serve --config FILE [--interval 10s] [--timeout 25s]\n       saillet-agent status --config FILE\n       saillet-agent version")
+		_, err := fmt.Fprintln(out, "Usage: saillet-agent enroll --config FILE (--token TOKEN | --token-file FILE)\n       saillet-agent renew --config FILE\n       saillet-agent recover --config FILE (--token TOKEN | --token-file FILE)\n       saillet-agent fingerprint [--key /etc/saillet-agent/agent.key]\n       saillet-agent poll-once --config FILE\n       saillet-agent report-metrics --config FILE\n       saillet-agent bootstrap-report --config FILE --method METHOD [--cluster-id ID] [--api-endpoint URL] [--kubeconfig-file FILE]\n       saillet-agent fetch-join-config --config FILE [--cluster-id ID] [--field FIELD]\n       saillet-agent serve --config FILE [--interval 10s] [--timeout 25s]\n       saillet-agent status --config FILE\n       saillet-agent version")
 		return err
 	}
 	if args[0] == "version" {
@@ -868,6 +891,144 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			"buffered_metrics":      len(snap.MetricBuffer),
 			"max_generation_by_env": snap.MaxGenerationByEnv,
 		})
+
+	case "bootstrap-report":
+		f := flags("bootstrap-report")
+		configName := f.String("config", "", "private JSON configuration")
+		clusterID := f.String("cluster-id", "", "target cluster UUID (defaults to config cluster_id)")
+		method := f.String("method", "", "bootstrap method (k3s_native|k3s_docker|kubeadm)")
+		apiEndpoint := f.String("api-endpoint", "", "Kubernetes API endpoint URL")
+		kubeconfigInline := f.String("kubeconfig", "", "inline kubeconfig content")
+		kubeconfigFile := f.String("kubeconfig-file", "", "path to kubeconfig file")
+		joinTokenInline := f.String("join-token", "", "inline join token")
+		joinTokenFile := f.String("join-token-file", "", "path to join token file")
+		caCertHash := f.String("ca-cert-hash", "", "discovery CA cert hash")
+		joinCmdInline := f.String("join-command", "", "inline kubeadm join command")
+		joinCmdFile := f.String("join-command-file", "", "path to file containing join command")
+		k8sVersion := f.String("k8s-version", "", "detected Kubernetes version")
+		cni := f.String("cni", "", "detected CNI plugin")
+		timeout := f.Duration("timeout", 30*time.Second, "operation deadline")
+		if f.Parse(args[1:]) != nil || f.NArg() != 0 {
+			return invalid("INVALID_ARGUMENTS")
+		}
+		cfg, err := loadConfig(*configName)
+		if err != nil {
+			return err
+		}
+		targetCluster := strings.TrimSpace(*clusterID)
+		if targetCluster == "" {
+			targetCluster = strings.TrimSpace(cfg.ClusterID)
+		}
+		if targetCluster == "" {
+			return invalid("INVALID_ARGUMENTS")
+		}
+		kubeconfig, err := readOptionalTextFlag(*kubeconfigInline, *kubeconfigFile, 128*1024)
+		if err != nil {
+			return err
+		}
+		joinToken, err := readOptionalTextFlag(*joinTokenInline, *joinTokenFile, 4096)
+		if err != nil {
+			return err
+		}
+		joinCmd, err := readOptionalTextFlag(*joinCmdInline, *joinCmdFile, 4096)
+		if err != nil {
+			return err
+		}
+		client, err := agentclient.New(agentclient.Config{
+			Origin:         cfg.ServerOrigin,
+			ServerCAFile:   cfg.ServerCAFile,
+			ClientCertFile: cfg.ClientCertFile,
+			ClientKeyFile:  cfg.ClientKeyFile,
+		})
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		opCtx, cancel := context.WithTimeout(ctx, *timeout)
+		defer cancel()
+		resp, err := client.ReportBootstrap(opCtx, targetCluster, agentclient.BootstrapReportRequest{
+			APIEndpoint:     strings.TrimSpace(*apiEndpoint),
+			Kubeconfig:      kubeconfig,
+			BootstrapMethod: strings.TrimSpace(*method),
+			JoinToken:       joinToken,
+			CACertHash:      strings.TrimSpace(*caCertHash),
+			JoinCommand:     joinCmd,
+			K8sVersion:      strings.TrimSpace(*k8sVersion),
+			CNI:             strings.TrimSpace(*cni),
+		})
+		if err != nil {
+			return err
+		}
+		return emit(out, resp)
+
+	case "fetch-join-config":
+		f := flags("fetch-join-config")
+		configName := f.String("config", "", "private JSON configuration")
+		clusterID := f.String("cluster-id", "", "target cluster UUID (defaults to config cluster_id)")
+		field := f.String("field", "", "optional single field to output")
+		timeout := f.Duration("timeout", 30*time.Second, "operation deadline")
+		if f.Parse(args[1:]) != nil || f.NArg() != 0 {
+			return invalid("INVALID_ARGUMENTS")
+		}
+		cfg, err := loadConfig(*configName)
+		if err != nil {
+			return err
+		}
+		targetCluster := strings.TrimSpace(*clusterID)
+		if targetCluster == "" {
+			targetCluster = strings.TrimSpace(cfg.ClusterID)
+		}
+		if targetCluster == "" {
+			return invalid("INVALID_ARGUMENTS")
+		}
+		client, err := agentclient.New(agentclient.Config{
+			Origin:         cfg.ServerOrigin,
+			ServerCAFile:   cfg.ServerCAFile,
+			ClientCertFile: cfg.ClientCertFile,
+			ClientKeyFile:  cfg.ClientKeyFile,
+		})
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		opCtx, cancel := context.WithTimeout(ctx, *timeout)
+		defer cancel()
+		resp, err := client.FetchJoinConfig(opCtx, targetCluster)
+		if err != nil {
+			return err
+		}
+		if *field == "" {
+			return emit(out, resp)
+		}
+		var value string
+		switch strings.TrimSpace(*field) {
+		case "cluster_id":
+			value = resp.ClusterID
+		case "distribution":
+			value = resp.Distribution
+		case "bootstrap_method":
+			value = resp.BootstrapMethod
+		case "api_endpoint":
+			value = resp.APIEndpoint
+		case "master_url":
+			value = resp.MasterURL
+		case "join_token":
+			value = resp.JoinToken
+		case "ca_cert_hash":
+			value = resp.CACertHash
+		case "join_command":
+			value = resp.JoinCommand
+		default:
+			return invalid("INVALID_ARGUMENTS")
+		}
+		if strings.ContainsAny(value, "\r\n\x00") {
+			return invalid("INVALID_RESPONSE")
+		}
+		if strings.TrimSpace(value) == "" {
+			return invalid("JOIN_FIELD_EMPTY")
+		}
+		_, err = fmt.Fprintln(out, value)
+		return err
 
 	default:
 		return invalid("UNKNOWN_COMMAND")

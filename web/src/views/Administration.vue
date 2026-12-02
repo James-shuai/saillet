@@ -33,29 +33,10 @@ type RoleCapRow = {
   system_admin: RoleCapLevel;
   project_member: RoleCapLevel;
 };
-const props = defineProps<{ page: string; demo: boolean; search: string }>();
+const props = defineProps<{ page: string; search: string }>();
 const emit = defineEmits<{ updated: [] }>();
 const s = useSession();
-const projectRows = ref<Row[]>(
-    props.demo
-      ? [
-          {
-            id: "order",
-            name: "订单中心",
-            slug: "order",
-            description: "订单、支付与前端控制台的研发交付空间",
-            revision: 1,
-          },
-          {
-            id: "base",
-            name: "基础服务",
-            slug: "platform",
-            description: "共享组件与平台基础设施",
-            revision: 1,
-          },
-        ]
-      : [],
-  ),
+const projectRows = ref<Row[]>([]),
   audits = ref<Row[]>([]),
   users = ref<User[]>([]),
   userMemberships = ref<Record<string, MembershipItem[]>>({}),
@@ -69,8 +50,6 @@ const projectRows = ref<Row[]>(
   slug = ref(""),
   description = ref(""),
   permTab = ref<"users" | "policies" | "roles">("users"),
-  tab = ref("git"),
-  role = ref("project_owner"),
   username = ref(""),
   initialPassword = ref(""),
   displayName = ref(""),
@@ -87,20 +66,6 @@ const projectRows = ref<Row[]>(
   memberBusyId = ref(""),
   nextCursor = ref(""),
   key = ref(crypto.randomUUID()),
-  permissions = ref<Record<string, boolean>>({
-    dashboard: true,
-    projects: true,
-    repositories: true,
-    pipelines: true,
-    registry: true,
-    applications: true,
-    docker: false,
-    kubernetes: false,
-    alerts: true,
-    permissions: false,
-    audits: false,
-    settings: false,
-  }),
   settingsTab = ref("general"),
   exporting = ref(false),
   capabilities = ref<Record<string, any> | null>(null),
@@ -146,104 +111,16 @@ const roleCapabilityMatrix = computed<RoleCapRow[]>(() => [
     project_member: "allow",
   },
 ]);
-const permissionMenuOptions = computed(() => [
-  { key: "dashboard", label: t("工作台", "Dashboard") },
-  { key: "projects", label: t("项目管理", "Projects") },
-  { key: "repositories", label: t("代码仓库", "Repositories") },
-  { key: "pipelines", label: t("流水线", "Pipelines") },
-  { key: "registry", label: t("镜像中心", "Image Registry") },
-  { key: "applications", label: t("应用发布", "Applications") },
-  { key: "docker", label: t("Docker 主机", "Docker Hosts") },
-  { key: "kubernetes", label: "Kubernetes" },
-  { key: "alerts", label: t("监控告警", "Monitoring & Alerts") },
-  { key: "permissions", label: t("权限管理", "Permissions") },
-  { key: "audits", label: t("审计日志", "Audit Logs") },
-  { key: "settings", label: t("系统设置", "Settings") },
-]);
-const roleOptions = computed(() => [
-  ["project_owner", t("项目创建者 / 成员（全部权限）", "Project Creator / Member (Full Access)"), t("拥有所加入项目的全部操作与成员管理权", "Full permissions and member management inside joined projects")],
-]);
-const permissionTabs = computed(() => [
-  ["git", t("Git 仓库", "Git Repositories")],
-  ["image", t("镜像仓库", "Image Registry")],
-  ["kubernetes", "Kubernetes"],
-  ["docker", t("Docker 资源", "Docker Resources")],
-]);
-const demoPermChecklists = computed<Record<string, string[]>>(() => ({
-  git: [
-    t("读取仓库", "Read repository"),
-    t("开发分支推送", "Push dev branches"),
-    t("创建合并请求", "Create merge request"),
-    t("保护分支合并", "Merge protected branches"),
-  ],
-  image: [
-    t("拉取镜像", "Pull images"),
-    t("推送镜像", "Push images"),
-    t("漏洞报告", "Vulnerability reports"),
-    t("保留策略管理", "Manage retention policy"),
-  ],
-  kubernetes: [
-    "Namespace: order",
-    "Label: team=order",
-    t("Pod 日志", "Pod logs"),
-    t("Pod Exec（独立授权）", "Pod Exec (separate auth)"),
-  ],
-  docker: [
-    t("docker-a / 项目容器", "docker-a / project containers"),
-    t("读取容器日志", "Read container logs"),
-    t("容器启停", "Start/stop containers"),
-    t("容器终端（独立授权）", "Container exec (separate auth)"),
-  ],
-}));
 const settingsTabs = computed(() => [
   ["general", t("平台信息", "Platform Info")],
   ["integrations", t("代码源接入", "External Sources")],
-  ...(!props.demo ? [["webhooks", t("Webhooks 事件", "Webhooks")]] : []),
-  ...(!props.demo && admin.value ? [["runners", t("Runner 管理", "Runners")]] : []),
-  ...(!props.demo && admin.value ? [["delivery_mgmt", t("备份与离线包", "Backups & Offline")]] : []),
+  ["webhooks", t("Webhooks 事件", "Webhooks")],
+  ...(admin.value ? [["runners", t("Runner 管理", "Runners")]] : []),
+  ...(admin.value ? [["delivery_mgmt", t("备份与离线包", "Backups & Offline")]] : []),
   ["compatibility", t("版本与兼容性", "Compatibility")],
   ["delivery", t("交付状态", "Delivery Status")],
 ]);
 const deliveryMilestones = computed(() => {
-  if (props.demo) {
-    return [
-      {
-        code: "G0",
-        title: t("工程基线", "Engineering Baseline"),
-        status: t("示例模式", "Demo Mode"),
-        tone: "muted",
-        detail: t("基础协议、迁移、状态与版本锁（演示数据）", "Protocols, migrations, state machine & version locks (demo data)"),
-      },
-      {
-        code: "G1",
-        title: t("平台基础", "Platform Foundation"),
-        status: t("示例模式", "Demo Mode"),
-        tone: "success",
-        detail: t("本地身份、OIDC、项目成员、5 维策略、审计与内置 Git", "Local auth, OIDC, members, 5D policies, audits & built-in Git"),
-      },
-      {
-        code: "G2",
-        title: t("业务模块", "Core Modules"),
-        status: t("示例模式", "Demo Mode"),
-        tone: "primary",
-        detail: t("Git 协议 / MR、Webhooks、OCI 网关、Runner、Agent 与三模管理", "Git protocol / MR, Webhooks, OCI gateway, Runner, Agent & cluster governance"),
-      },
-      {
-        code: "G3",
-        title: t("全链路联调", "E2E Integration"),
-        status: t("示例模式", "Demo Mode"),
-        tone: "warning",
-        detail: t("真实构建、扫描、按 digest 直接发布、健康检查与回滚", "Real build, scan, direct digest release, health check & rollback"),
-      },
-      {
-        code: "G4",
-        title: t("交付验收", "Delivery Acceptance"),
-        status: t("示例模式", "Demo Mode"),
-        tone: "warning",
-        detail: t("离线安装、HA、故障注入、恢复演练与容量测试", "Offline install, HA, fault injection, recovery drill & capacity test"),
-      },
-    ];
-  }
   const c = capabilities.value || {};
   const flags = compatibility.value?.flags || {};
   const g1Ready = !!(
@@ -353,12 +230,6 @@ function displayAuditAction(action?: string | null): string {
 }
 function displayAuditActor(actorId?: string | null): string {
   if (!actorId) return t("系统 / 未认证", "System / Unauthenticated");
-  if (props.demo) {
-    if (actorId === "张明") return t("张明", "Zhang Ming");
-    if (actorId === "李然") return t("李然", "Li Ran");
-    if (actorId === "系统协调器") return t("系统协调器", "System Reconciler");
-    return actorId;
-  }
   const matched = users.value.find(
     (u) => u.id === actorId || u.username === actorId,
   );
@@ -385,18 +256,6 @@ function displayAuditResult(result?: string | null): string {
   if (key === "success") return t("已成功", "Succeeded");
   return tStatus(result);
 }
-function demoProjectText(val?: string) {
-  if (!val) return "";
-  const map: Record<string, [string, string]> = {
-    "订单中心": ["订单中心", "Order Center"],
-    "订单、支付与前端控制台的研发交付空间": ["订单、支付与前端控制台的研发交付空间", "R&D delivery space for orders, payments, and web console"],
-    "基础服务": ["基础服务", "Platform Core"],
-    "共享组件与平台基础设施": ["共享组件与平台基础设施", "Shared components and platform infrastructure"],
-    "order-api / 生产": ["order-api / 生产", "order-api / Prod"],
-  };
-  const pair = map[val];
-  return pair ? t(pair[0], pair[1]) : val;
-}
 function displayMemberName(memberOrId: Row | string) {
   if (typeof memberOrId === "object" && memberOrId) {
     if (memberOrId.display_name || memberOrId.username) {
@@ -415,11 +274,6 @@ function displayMemberName(memberOrId: Row | string) {
       ? `${matched.display_name} (@${matched.username})`
       : matched.username;
   }
-  if (props.demo) {
-    if (id === "张明") return t("张明", "Zhang Ming");
-    if (id === "李然") return t("李然", "Li Ran");
-    if (id === "王小东") return t("王小东", "Wang Xiaodong");
-  }
   return id;
 }
 function projectLabelById(projectId: string, item?: MembershipItem): string {
@@ -427,9 +281,9 @@ function projectLabelById(projectId: string, item?: MembershipItem): string {
     projectRows.value.find((p) => p.id === projectId) ||
     s.projects.find((p) => p.id === projectId);
   if (matched) {
-    return demoProjectText(matched.name) || matched.slug || projectId;
+    return matched.name || matched.slug || projectId;
   }
-  if (item?.project_name) return demoProjectText(item.project_name);
+  if (item?.project_name) return item.project_name;
   if (item?.project_slug) return item.project_slug;
   return projectId.slice(0, 8);
 }
@@ -457,16 +311,15 @@ function auditResultTone(result?: string | null): string {
   if (["pending", "running", "unknown"].includes(key)) return "warning";
   return tone(String(result || ""));
 }
-const roleName = computed(() => displayRole(role.value));
 const dialogOpen = computed({
     get: () => !!modal.value,
     set: (v) => {
       if (!v) modal.value = "";
     },
   }),
-  admin = computed(() => props.demo || s.user?.role === "system_admin"),
+  admin = computed(() => s.user?.role === "system_admin"),
   canManageProjectMembers = computed(() => {
-    if (props.demo || admin.value) return true;
+    if (admin.value) return true;
     const uid = s.user?.id;
     if (!uid) return false;
     return members.value.some((m) => m.user_id === uid);
@@ -576,77 +429,6 @@ async function loadUsersAndMemberships() {
   userMemberships.value = Object.fromEntries(entries);
 }
 async function load(cursor = "") {
-  if (props.demo) {
-    if (props.page === "permissions" && !users.value.length) {
-      users.value = [
-        {
-          id: "demo_zhang",
-          username: "zhangming",
-          display_name: "张明",
-          role: "system_admin",
-          status: "active",
-          must_change_password: false,
-        },
-        {
-          id: "demo_li",
-          username: "liran",
-          display_name: "李然",
-          role: "user",
-          status: "active",
-          must_change_password: false,
-        },
-        {
-          id: "demo_wang",
-          username: "wangxiaodong",
-          display_name: "王小东",
-          role: "user",
-          status: "active",
-          must_change_password: true,
-        },
-      ];
-      userMemberships.value = {
-        demo_zhang: [
-          { project_id: "order", role: "project_owner" },
-          { project_id: "base", role: "project_owner" },
-        ],
-        demo_li: [
-          { project_id: "order", role: "maintainer" },
-          { project_id: "base", role: "developer" },
-        ],
-        demo_wang: [{ project_id: "order", role: "developer" }],
-      };
-    }
-    audits.value = [
-      {
-        id: "evt1",
-        actor_id: "张明",
-        action: "release.request",
-        target_id: "order-api / 生产",
-        result: "pending",
-        created_at: "2026-11-12T02:24:00Z",
-        request_id: "req_demo_128",
-      },
-      {
-        id: "evt2",
-        actor_id: "李然",
-        action: "repository.create",
-        target_id: "payment-service",
-        result: "succeeded",
-        created_at: "2026-11-12T02:18:00Z",
-        request_id: "req_demo_94",
-      },
-      {
-        id: "evt3",
-        actor_id: "系统协调器",
-        action: "retention.execute",
-        target_id: "order/order-api",
-        result: "succeeded",
-        created_at: "2026-11-12T02:02:00Z",
-        request_id: "op_demo_23",
-      },
-    ];
-    return;
-  }
   loading.value = true;
   error.value = "";
   try {
@@ -746,21 +528,7 @@ async function saveProject() {
   }
   loading.value = true;
   try {
-    if (props.demo) {
-      if (selected.value.id)
-        Object.assign(selected.value, {
-          name: name.value,
-          description: description.value,
-        });
-      else
-        projectRows.value.push({
-          id: crypto.randomUUID(),
-          name: name.value,
-          slug: slug.value,
-          description: description.value,
-          revision: 1,
-        });
-    } else if (selected.value.id) {
+    if (selected.value.id) {
       await request("/projects/" + selected.value.id, {
         method: "PATCH",
         headers: {
@@ -784,11 +552,7 @@ async function saveProject() {
       emit("updated");
     }
     modal.value = "";
-    ElMessage.success(
-      props.demo
-        ? t("示例项目已保存", "Sample project saved")
-        : t("项目已保存", "Project saved"),
-    );
+    ElMessage.success(t("项目已保存", "Project saved"));
   } catch (e) {
     formError.value = (e as Error).message;
   } finally {
@@ -796,11 +560,6 @@ async function saveProject() {
   }
 }
 async function deleteProject(p: Row) {
-  if (props.demo) {
-    projectRows.value = projectRows.value.filter((x) => x.id !== p.id);
-    ElMessage.success(t("示例项目已删除", "Sample project deleted"));
-    return;
-  }
   try {
     await ElMessageBox.confirm(
       t(
@@ -826,13 +585,6 @@ async function deleteProject(p: Row) {
 async function showMembers(p: Row) {
   open("members", p);
   members.value = [];
-  if (props.demo) {
-    members.value = [
-      { user_id: "张明", role: "project_owner" },
-      { user_id: "李然", role: "developer" },
-    ];
-    return;
-  }
   try {
     const [membersRes, usersRes] = await Promise.all([
       request<{ items: Row[] }>(`/projects/${encodeURIComponent(p.id)}/members`),
@@ -851,24 +603,16 @@ async function addMember() {
     return;
   }
   try {
-    if (props.demo) {
-      if (members.value.some((m) => m.user_id === memberUser.value)) {
-        formError.value = t("该用户已是项目成员", "User is already a project member");
-        return;
-      }
-      members.value.push({ user_id: memberUser.value, role: memberRole.value });
-    } else {
-      await post(
+    await post(
+      `/projects/${encodeURIComponent(selected.value.id)}/members`,
+      { user_id: memberUser.value, role: memberRole.value },
+      key.value,
+    );
+    members.value = (
+      await request(
         `/projects/${encodeURIComponent(selected.value.id)}/members`,
-        { user_id: memberUser.value, role: memberRole.value },
-        key.value,
-      );
-      members.value = (
-        await request(
-          `/projects/${encodeURIComponent(selected.value.id)}/members`,
-        )
-      ).items;
-    }
+      )
+    ).items;
     memberUser.value = "";
     key.value = crypto.randomUUID();
     ElMessage.success(t("成员已添加", "Member added"));
@@ -879,11 +623,6 @@ async function addMember() {
 async function updateMemberRole(m: Row, newRole: string) {
   if (!newRole || newRole === m.role) return;
   formError.value = "";
-  if (props.demo) {
-    m.role = newRole;
-    ElMessage.success(t("成员角色已更新（示例）", "Member role updated (demo)"));
-    return;
-  }
   memberBusyId.value = m.user_id;
   try {
     await request(
@@ -907,11 +646,6 @@ async function updateMemberRole(m: Row, newRole: string) {
 }
 async function removeMember(m: Row) {
   formError.value = "";
-  if (props.demo) {
-    members.value = members.value.filter((x) => x.user_id !== m.user_id);
-    ElMessage.success(t("成员已移除（示例）", "Member removed (demo)"));
-    return;
-  }
   memberBusyId.value = m.user_id;
   try {
     await request(
@@ -937,25 +671,6 @@ async function createUser() {
   const projectRoles = Object.entries(createProjectRoles.value)
     .filter(([, r]) => !!r)
     .map(([project_id, role]) => ({ project_id, role }));
-  if (props.demo) {
-    const id = "demo_" + crypto.randomUUID().slice(0, 8);
-    users.value.push({
-      id,
-      username: uname || "demo-user",
-      display_name: dname || uname || "示例用户",
-      role: createUserRole.value,
-      status: "active",
-      must_change_password: true,
-    });
-    userMemberships.value = {
-      ...userMemberships.value,
-      [id]: projectRoles,
-    };
-    initialPassword.value = "";
-    modal.value = "";
-    ElMessage.success(t("仅预览，未创建真实账号", "Preview only; no real user created"));
-    return;
-  }
   if (!/^[a-z][a-z0-9-]{1,47}$/.test(uname)) {
     formError.value = t(
       "用户名须为 2–48 位小写字母开头（仅含小写字母、数字和连字符）",
@@ -1011,18 +726,6 @@ async function saveUserAndPermissions() {
   const memberships = Object.entries(editProjectRoles.value)
     .filter(([, r]) => !!r)
     .map(([project_id, role]) => ({ project_id, role }));
-  if (props.demo) {
-    u.display_name = editDisplayName.value.trim() || u.username;
-    if (u.id !== s.user?.id) u.role = editUserRole.value;
-    userMemberships.value = {
-      ...userMemberships.value,
-      [u.id]: memberships,
-    };
-    editPassword.value = "";
-    modal.value = "";
-    ElMessage.success(t("示例用户权限已更新（仅预览）", "Sample user permissions updated (preview only)"));
-    return;
-  }
   if (resetPwd && (resetPwd.length < 12 || resetPwd.length > 128)) {
     formError.value = t(
       "重置密码长度须为 12–128 个字符",
@@ -1068,15 +771,6 @@ async function saveUserAndPermissions() {
   }
 }
 async function disableUser(u: User) {
-  if (props.demo) {
-    u.status = u.status === "active" ? "disabled" : "active";
-    ElMessage.success(
-      u.status === "disabled"
-        ? t("用户已停用（示例预览）", "User disabled (demo preview)")
-        : t("用户已启用（示例预览）", "User enabled (demo preview)"),
-    );
-    return;
-  }
   loading.value = true;
   try {
     await request("/users/" + encodeURIComponent(u.id), {
@@ -1096,10 +790,6 @@ async function disableUser(u: User) {
   } finally {
     loading.value = false;
   }
-}
-function savePreview() {
-  ElMessage.success(t("权限配置已在设计预览中更新", "Permissions updated in design preview"));
-  modal.value = "";
 }
 function exportAudit() {
   exporting.value = true;
@@ -1224,13 +914,13 @@ onMounted(() => load());
         class="panel project-card"
       >
         <div class="inline">
-          <div class="project-symbol">{{ demoProjectText(p.name).slice(0, 1) }}</div>
+          <div class="project-symbol">{{ (p.name || "").slice(0, 1) }}</div>
           <div>
-            <h2>{{ demoProjectText(p.name) }}</h2>
+            <h2>{{ p.name }}</h2>
             <code class="muted">{{ p.slug }}</code>
           </div>
           <el-dropdown class="push-right" trigger="click"
-            ><button class="icon-button" :aria-label="demoProjectText(p.name) + ' ' + t('操作', 'actions')">
+            ><button class="icon-button" :aria-label="p.name + ' ' + t('操作', 'actions')">
               <Icon name="Ellipsis" /></button
             ><template #dropdown
               ><el-dropdown-menu
@@ -1245,7 +935,7 @@ onMounted(() => load());
             ></el-dropdown
           >
         </div>
-        <p>{{ demoProjectText(p.description) || t("暂无项目描述", "No project description") }}</p>
+        <p>{{ p.description || t("暂无项目描述", "No project description") }}</p>
         <div class="project-tags">
           <Badge :text="t('项目空间', 'Project Space')" tone="primary" /><Badge :text="t('默认团队', 'Default Team')" />
         </div>
@@ -1550,52 +1240,7 @@ onMounted(() => load());
         }}</span>
       </div>
 
-      <PolicyManager v-if="!demo" />
-
-      <template v-else>
-        <div class="tabs" style="padding: 0; margin-bottom: 16px">
-          <button
-            v-for="tabItem in permissionTabs"
-            :key="tabItem[0]"
-            :class="{ active: tab === tabItem[0] }"
-            @click="tab = tabItem[0]"
-          >
-            {{ tabItem[1] }}
-          </button>
-        </div>
-        <h3>
-          {{
-            tab === "git"
-              ? t("Git 仓库授权", "Git Repository Authorization")
-              : tab === "image"
-                ? t("镜像资源授权", "Image Registry Authorization")
-                : tab === "kubernetes"
-                  ? t(
-                      "集群 / Namespace / Label 范围",
-                      "Cluster / Namespace / Label Scope",
-                    )
-                  : t("Docker 主机与资源范围", "Docker Host & Resource Scope")
-          }}
-        </h3>
-        <dl>
-          <dt>{{ t("项目", "Project") }}</dt>
-          <dd>{{ t("订单中心", "Order Center") }}</dd>
-          <dt>{{ t("授权方式", "Authorization") }}</dt>
-          <dd>
-            {{ t("主体 + 动作 + 资源范围", "Subject + Action + Resource Scope") }}
-          </dd>
-          <dt>{{ t("显式拒绝", "Explicit Deny") }}</dt>
-          <dd>{{ t("优先于允许", "Takes precedence over Allow") }}</dd>
-        </dl>
-        <div class="permission-grid">
-          <label v-for="v in demoPermChecklists[tab] || []" :key="v">
-            <input type="checkbox" checked />{{ v }}
-          </label>
-        </div>
-        <button class="btn primary" @click="savePreview">
-          {{ t("保存示例策略", "Save Sample Policies") }}
-        </button>
-      </template>
+      <PolicyManager />
     </section>
 
     <section v-else class="panel detail-body">
@@ -1647,49 +1292,6 @@ onMounted(() => load());
           </tbody>
         </table>
       </div>
-
-      <div v-if="demo" class="ui-subcard mt">
-        <div class="ui-toolbar">
-          <div>
-            <h3>
-              {{
-                t(
-                  "设计预览 · 角色界面菜单可见性参考",
-                  "Design Preview · Role Menu Visibility Reference",
-                )
-              }}
-              <Badge :text="roleName" tone="primary" />
-            </h3>
-            <p class="form-hint" style="margin: 4px 0 0">
-              {{
-                t(
-                  "仅用于交互演示；真实环境后端依据主体、项目、动作独立鉴权，默认拒绝。",
-                  "For design preview only; live backend enforces default-deny per subject, project, and action.",
-                )
-              }}
-            </p>
-          </div>
-          <div class="actions">
-            <el-select v-model="role" style="width: 180px">
-              <el-option
-                v-for="r in roleOptions"
-                :key="r[0]"
-                :label="r[1]"
-                :value="r[0]"
-              />
-            </el-select>
-            <button class="btn primary small" @click="savePreview">
-              {{ t("保存示例预览", "Save Preview") }}
-            </button>
-          </div>
-        </div>
-        <div class="permission-grid">
-          <label v-for="opt in permissionMenuOptions" :key="opt.key">
-            <input v-model="permissions[opt.key]" type="checkbox" />
-            {{ opt.label }}
-          </label>
-        </div>
-      </div>
     </section>
   </template>
   <template v-else-if="page === 'audits'"
@@ -1737,9 +1339,9 @@ onMounted(() => load());
                   placement="top"
                 >
                   <code>{{
-                    demoProjectText(a.target_id).length > 22
-                      ? demoProjectText(a.target_id).slice(0, 22) + "…"
-                      : demoProjectText(a.target_id)
+                    a.target_id.length > 22
+                      ? a.target_id.slice(0, 22) + "…"
+                      : a.target_id
                   }}</code>
                 </el-tooltip>
                 <span v-else class="muted">—</span>
@@ -1841,40 +1443,23 @@ onMounted(() => load());
       v-else-if="settingsTab === 'integrations'"
       class="panel detail-body"
     >
-      <h2 v-if="demo">{{ t("外部代码源凭证", "External Source Credentials") }}</h2>
-      <template v-if="demo"
-        ><div class="detail-line">
-          <b>{{ t("云效研发团队", "Codeup R&D Team") }}</b
-          ><Badge :text="t('已配置', 'Configured')" tone="success" /><span
-            >Codeup · token_••••••••</span
-          >
-        </div>
-        <div class="detail-line">
-          <b>{{ t("绑定项目", "Bound Project") }}</b
-          ><span>{{ t("订单中心", "Order Center") }}</span
-          ><span>{{ t("作用域：仓库读取 / Webhook", "Scope: Repo Read / Webhook") }}</span>
-        </div>
-        <div class="notice success">{{ t("连接测试通过（示例）", "Connection test passed (demo)") }}</div>
-        <p class="muted">
-          {{ t("只展示凭证状态与用途，原值仅在创建时按用途展示。", "Only credential status and purpose are shown; raw values are never displayed after creation.") }}
-        </p></template
-      ><ExternalIntegrations v-else />
+      <ExternalIntegrations />
     </section>
     <section
-      v-else-if="settingsTab === 'webhooks' && !demo"
+      v-else-if="settingsTab === 'webhooks'"
       class="panel detail-body"
     >
       <h2>{{ t("Webhook 接收器与事件收件箱", "Webhook Receivers & Event Inbox") }}</h2>
       <WebhookManager />
     </section>
     <section
-      v-else-if="settingsTab === 'runners' && !demo && admin"
+      v-else-if="settingsTab === 'runners' && admin"
       class="panel detail-body"
     >
       <RunnerManagement />
     </section>
     <section
-      v-else-if="settingsTab === 'delivery_mgmt' && !demo && admin"
+      v-else-if="settingsTab === 'delivery_mgmt' && admin"
       class="panel detail-body"
     >
       <BackupsOffline />
@@ -1900,7 +1485,7 @@ onMounted(() => load());
         />
       </div>
       <div class="table-wrap">
-        <table v-if="!demo && compatibility?.entries?.length">
+        <table v-if="compatibility?.entries?.length">
           <thead>
             <tr>
               <th>{{ t("组件", "Component") }}</th>
@@ -1980,7 +1565,7 @@ onMounted(() => load());
             <code>deploy/release-status.json</code>{{ t(" 计算展示。", ".") }}
           </p>
         </div>
-        <button v-if="!demo" class="btn small" @click="load()">
+        <button class="btn small" @click="load()">
           <Icon name="RefreshCw" :size="14" />{{ t("刷新状态", "Refresh Status") }}
         </button>
       </div>
@@ -2051,7 +1636,7 @@ onMounted(() => load());
       </div>
     </form>
     <template v-else-if="modal === 'members'">
-      <h3 class="mb">{{ demoProjectText(selected.name) }}</h3>
+      <h3 class="mb">{{ selected.name }}</h3>
       <div class="table-wrap" style="padding: 0">
         <table>
           <thead>
@@ -2100,7 +1685,6 @@ onMounted(() => load());
         <label class="form-field span-2"
           ><span>{{ t("添加用户到当前项目（加入后即拥有本项目全部权限）", "Add User to Project (Full Project Access)") }}</span>
           <el-select v-model="memberUser" filterable :placeholder="t('选择平台已有用户', 'Select platform user')">
-            <el-option v-if="demo" :label="t('王小东（示例）', 'Wang Xiaodong (Demo)')" value="王小东" />
             <el-option
               v-for="u in users.filter(
                 (u) =>
@@ -2209,7 +1793,7 @@ onMounted(() => load());
             class="perm-matrix-row"
           >
             <div class="perm-matrix-project">
-              <b>{{ demoProjectText(p.name) }}</b>
+              <b>{{ p.name }}</b>
               <code class="code-chip">{{ p.slug }}</code>
             </div>
             <el-select
@@ -2373,7 +1957,7 @@ onMounted(() => load());
             class="perm-matrix-row"
           >
             <div class="perm-matrix-project">
-              <b>{{ demoProjectText(p.name) }}</b>
+              <b>{{ p.name }}</b>
               <code class="code-chip">{{ p.slug }}</code>
             </div>
             <el-select v-model="editProjectRoles[p.id]" style="width: 210px">
@@ -2455,11 +2039,11 @@ onMounted(() => load());
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 10px;
-  background: #edf0f7;
-  color: #5c667d;
+  background: var(--surface-soft);
+  color: var(--ink-soft);
 }
 .tabs > button.active .perm-tab-count {
-  background: #e6e8ff;
+  background: var(--primary-soft);
   color: var(--primary);
 }
 .perm-tags {
@@ -2474,8 +2058,8 @@ onMounted(() => load());
   justify-content: space-between;
   gap: 10px;
   padding: 10px 14px;
-  background: #f8faff;
-  border: 1px solid #e6ebf5;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
   border-radius: 8px;
   margin-bottom: 16px;
 }
@@ -2488,7 +2072,7 @@ onMounted(() => load());
 .perm-matrix-section {
   margin-top: 18px;
   padding-top: 16px;
-  border-top: 1px solid #eef1f7;
+  border-top: 1px solid var(--border);
 }
 .perm-matrix-header {
   display: flex;
@@ -2500,7 +2084,7 @@ onMounted(() => load());
 .perm-matrix-header strong {
   display: block;
   font-size: 13px;
-  color: #2c3549;
+  color: var(--ink);
 }
 .perm-matrix-header .form-hint {
   margin: 3px 0 0;
@@ -2513,9 +2097,9 @@ onMounted(() => load());
   overflow-y: auto;
   scrollbar-width: thin;
   padding: 10px;
-  border: 1px solid #e4e9f4;
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: #fafbfe;
+  background: var(--surface-soft);
 }
 .perm-matrix-row {
   display: flex;
@@ -2523,8 +2107,8 @@ onMounted(() => load());
   justify-content: space-between;
   gap: 12px;
   padding: 8px 10px;
-  background: #fff;
-  border: 1px solid #ebeff7;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 7px;
 }
 .perm-matrix-project {
@@ -2536,13 +2120,13 @@ onMounted(() => load());
 }
 .perm-matrix-project b {
   font-size: 12.5px;
-  color: #2f384b;
+  color: var(--ink);
 }
 .perm-matrix-empty {
   padding: 14px;
-  border: 1px dashed #dce2ee;
+  border: 1px dashed var(--border);
   border-radius: 8px;
-  color: #8b94a6;
+  color: var(--ink-muted);
   font-size: 12px;
   text-align: center;
 }

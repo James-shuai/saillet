@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from "vue";
+import { ref, computed, onMounted, onUnmounted, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { request, post, patch, del } from "../api/client";
 import { useSession } from "../stores/session";
-import { t } from "../utils/i18n";
+import { isZh, t } from "../utils/i18n";
 import {
   tRole,
   tTopology,
   tDistro,
   tProvisionMode,
   tInstallStage,
+  tBootstrapMethod,
+  tBootstrapRole,
+  tMirror,
 } from "../utils/labels";
 import Badge from "./Badge.vue";
 import Empty from "./Empty.vue";
@@ -19,6 +22,17 @@ const props = defineProps<{
   mode: "docker" | "kubernetes";
   search: string;
 }>();
+
+type BootstrapMethod = "" | "k3s_native" | "k3s_docker" | "kubeadm";
+type BootstrapMode = "k3s_native" | "k3s_docker" | "kubeadm";
+type BootstrapRole = "control_plane" | "worker";
+type BootstrapMirror = "cn" | "official";
+
+const BOOTSTRAP_MODES: readonly BootstrapMode[] = [
+  "k3s_native",
+  "k3s_docker",
+  "kubeadm",
+];
 
 const INSTALL_STAGES = [
   "planned",
@@ -53,9 +67,13 @@ const containerDialogOpen = ref(false);
 const portDialogOpen = ref(false);
 const editDialogOpen = ref(false);
 const dockerActionDialogOpen = ref(false);
+const joinConfigDialogOpen = ref(false);
 
 const newName = ref("");
 const newDistro = ref(props.mode === "docker" ? "other" : "k3s");
+const newBootstrapMethod = ref<BootstrapMethod>(
+  props.mode === "docker" ? "" : "k3s_native",
+);
 const newTopology = ref("single");
 const newEndpoint = ref("");
 
@@ -84,6 +102,27 @@ const enrollRole = ref(props.mode === "docker" ? "docker_host" : "worker");
 const enrollArch = ref("amd64");
 const enrollPubkeyFp = ref("");
 
+const bootstrapRole = ref<BootstrapRole>("control_plane");
+const bootstrapMode = ref<BootstrapMode>("k3s_native");
+const bootstrapMirror = ref<BootstrapMirror>(isZh.value ? "cn" : "official");
+const bootstrapNodeName = ref("");
+const bootstrapArch = ref<"amd64" | "arm64">("amd64");
+const bootstrapExistingCluster = ref(false);
+const bootstrapPodCidr = ref("");
+const bootstrapK3sImage = ref("");
+const generatingBootstrap = ref(false);
+const bootstrapResult = ref<any>(null);
+const copiedBootstrapCmd = ref(false);
+const lastBootstrapClusterId = ref("");
+let copyCmdTimer: ReturnType<typeof setTimeout> | null = null;
+
+const joinConfigMethod = ref<BootstrapMode>("k3s_native");
+const joinConfigMasterUrl = ref("");
+const joinConfigToken = ref("");
+const joinConfigCaCertHash = ref("");
+const joinConfigCommand = ref("");
+const savingJoinConfig = ref(false);
+
 const installStage = ref("preflight");
 const containerNodeId = ref("");
 const containerTeamId = ref("");
@@ -96,6 +135,7 @@ watch(
   () => props.mode,
   (m) => {
     newDistro.value = m === "docker" ? "other" : "k3s";
+    newBootstrapMethod.value = m === "docker" ? "" : "k3s_native";
     enrollRole.value = m === "docker" ? "docker_host" : "worker";
     selectedCluster.value = null;
     clusterDetail.value = null;
@@ -104,6 +144,8 @@ watch(
     dockerResources.value = [];
     dockerPorts.value = [];
     latestToken.value = null;
+    bootstrapResult.value = null;
+    lastBootstrapClusterId.value = "";
     containerNodeId.value = "";
   },
 );
@@ -139,6 +181,51 @@ const onlineNodeCount = computed(
 const currentProject = computed(
   () => s.projects.find((p) => p.id === s.projectId) || null,
 );
+
+const activeCluster = computed(() => {
+  const detailCluster = clusterDetail.value?.cluster;
+  if (
+    detailCluster &&
+    selectedCluster.value &&
+    detailCluster.id === selectedCluster.value.id
+  ) {
+    return detailCluster;
+  }
+  return selectedCluster.value || detailCluster || null;
+});
+
+const clusterBootstrapMethod = computed<BootstrapMethod>(() => {
+  const m =
+    activeCluster.value?.bootstrap_method ||
+    clusterDetail.value?.bootstrap_method ||
+    selectedCluster.value?.bootstrap_method ||
+    "";
+  if (m === "k3s_native" || m === "k3s_docker" || m === "kubeadm") {
+    return m;
+  }
+  return "";
+});
+
+const clusterHasJoinConfig = computed<boolean>(() =>
+  Boolean(
+    clusterDetail.value?.has_join_config ??
+      activeCluster.value?.has_join_config ??
+      selectedCluster.value?.has_join_config ??
+      false,
+  ),
+);
+
+const showWorkerJoinHint = computed(() => {
+  if (bootstrapRole.value !== "worker") return false;
+  if (
+    bootstrapResult.value &&
+    bootstrapResult.value.role === "worker" &&
+    bootstrapResult.value.has_join_config === false
+  ) {
+    return true;
+  }
+  return !clusterHasJoinConfig.value;
+});
 
 const latestTokenValue = computed(
   () =>
@@ -187,7 +274,10 @@ const latestEnrollCommand = computed(() => {
     ? `if ! command -v saillet-agent >/dev/null 2>&1; then curl -fsSL --cacert /etc/saillet-agent/server-ca.crt '${originUrl}/downloads/saillet-agent' -o /usr/local/bin/saillet-agent && chmod +x /usr/local/bin/saillet-agent; fi`
     : `if ! command -v saillet-agent >/dev/null 2>&1; then curl -fsSLk '${originUrl}/downloads/saillet-agent' -o /usr/local/bin/saillet-agent && chmod +x /usr/local/bin/saillet-agent; fi`;
   const systemdUnit = [
-    "# 可选：写入 systemd 长期托管服务（首次测试也可直接运行 saillet-agent serve --config /etc/saillet-agent/agent.json）",
+    t(
+      "# 可选：写入 systemd 长期托管服务（首次测试也可直接运行 saillet-agent serve --config /etc/saillet-agent/agent.json）",
+      "# Optional: install a systemd service (or run saillet-agent serve --config /etc/saillet-agent/agent.json directly)",
+    ),
     "cat <<'EOF' > /etc/systemd/system/saillet-agent.service",
     "[Unit]",
     "Description=Saillet Node Agent",
@@ -285,8 +375,63 @@ async function copyText(text: string, label = t("令牌", "Token")) {
   }
 }
 
+function onNewBootstrapMethodChange(method: BootstrapMethod) {
+  if (props.mode !== "kubernetes") return;
+  if (method === "kubeadm") {
+    newDistro.value = "upstream";
+  } else if (method === "k3s_native" || method === "k3s_docker") {
+    newDistro.value = "k3s";
+  }
+}
+
+function onNewDistroChange(distro: string) {
+  if (props.mode !== "kubernetes") return;
+  if (distro === "upstream" && newBootstrapMethod.value !== "kubeadm") {
+    newBootstrapMethod.value = "kubeadm";
+  } else if (distro === "k3s" && newBootstrapMethod.value === "kubeadm") {
+    newBootstrapMethod.value = "k3s_native";
+  }
+}
+
+function inferBootstrapMode(cluster: any): BootstrapMode {
+  const m = cluster?.bootstrap_method;
+  if (m === "k3s_native" || m === "k3s_docker" || m === "kubeadm") {
+    return m;
+  }
+  const distro = String(cluster?.distribution || "").toLowerCase();
+  if (distro === "upstream" || distro === "kubeadm") {
+    return "kubeadm";
+  }
+  return "k3s_native";
+}
+
+function syncBootstrapDefaults(cluster: any, hasJoin: boolean) {
+  lastBootstrapClusterId.value = cluster?.id || "";
+  bootstrapResult.value = null;
+  copiedBootstrapCmd.value = false;
+  bootstrapNodeName.value = "";
+  bootstrapPodCidr.value = "";
+  bootstrapK3sImage.value = "";
+  bootstrapMode.value = inferBootstrapMode(cluster);
+  const isImported = (cluster?.provisioning_mode || "") === "imported";
+  bootstrapExistingCluster.value = isImported;
+  bootstrapRole.value = isImported
+    ? "control_plane"
+    : hasJoin
+      ? "worker"
+      : "control_plane";
+}
+
+function formatTimestamp(ts?: string | null) {
+  if (!ts) return "—";
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return String(ts);
+  return d.toLocaleString(isZh.value ? "zh-CN" : "en-US", { hour12: false });
+}
+
 function openCreateDialog() {
   newDistro.value = props.mode === "docker" ? "other" : "k3s";
+  newBootstrapMethod.value = props.mode === "docker" ? "" : "k3s_native";
   createDialogOpen.value = true;
 }
 
@@ -297,6 +442,20 @@ function openImportDialog() {
 function openEnrollDialog() {
   enrollRole.value = props.mode === "docker" ? "docker_host" : "worker";
   enrollDialogOpen.value = true;
+}
+
+function openJoinConfigDialog() {
+  if (!selectedCluster.value) return;
+  joinConfigMethod.value = bootstrapMode.value;
+  joinConfigMasterUrl.value =
+    activeCluster.value?.api_endpoint ||
+    clusterDetail.value?.api_endpoint ||
+    selectedCluster.value?.api_endpoint ||
+    "";
+  joinConfigToken.value = "";
+  joinConfigCaCertHash.value = "";
+  joinConfigCommand.value = "";
+  joinConfigDialogOpen.value = true;
 }
 
 function openContainerDialog() {
@@ -358,6 +517,8 @@ async function loadClusters() {
     } else {
       clusterDetail.value = null;
       nodes.value = [];
+      bootstrapResult.value = null;
+      lastBootstrapClusterId.value = "";
     }
   } catch (e: any) {
     error.value =
@@ -368,6 +529,7 @@ async function loadClusters() {
 }
 
 async function loadClusterDetails(cluster: any) {
+  const isSwitchingCluster = cluster.id !== lastBootstrapClusterId.value;
   selectedCluster.value = cluster;
   clusterInspect.value = null;
   dockerResources.value = [];
@@ -379,11 +541,31 @@ async function loadClusterDetails(cluster: any) {
     ]);
     clusterDetail.value = detail;
     nodes.value = nodeRes.items || [];
-    if (
-      detail?.install_stage &&
-      (INSTALL_STAGES as readonly string[]).includes(detail.install_stage)
-    ) {
-      installStage.value = detail.install_stage;
+    const detailCluster = detail?.cluster || detail;
+    const resolvedHasJoin = Boolean(
+      detail?.has_join_config ??
+        detailCluster?.has_join_config ??
+        cluster?.has_join_config ??
+        false,
+    );
+    if (detailCluster && detailCluster.id === cluster.id) {
+      const merged = {
+        ...cluster,
+        ...detailCluster,
+        has_join_config: resolvedHasJoin,
+      };
+      selectedCluster.value = merged;
+      const idx = clusters.value.findIndex((c) => c.id === merged.id);
+      if (idx !== -1) {
+        clusters.value[idx] = { ...clusters.value[idx], ...merged };
+      }
+    }
+    const stage = detailCluster?.install_stage || detail?.install_stage;
+    if (stage && (INSTALL_STAGES as readonly string[]).includes(stage)) {
+      installStage.value = stage;
+    }
+    if (isSwitchingCluster) {
+      syncBootstrapDefaults(detailCluster || cluster, resolvedHasJoin);
     }
     if (
       nodes.value.length > 0 &&
@@ -581,14 +763,18 @@ async function createCluster() {
   }
   submitting.value = true;
   try {
-    const created = await post<any>("/clusters", {
+    const payload: Record<string, any> = {
       project_id: s.projectId,
       name: newName.value.trim(),
       runtime_kind: props.mode,
       distribution: newDistro.value,
       topology: newTopology.value,
       api_endpoint: newEndpoint.value.trim() || undefined,
-    });
+    };
+    if (props.mode === "kubernetes") {
+      payload.bootstrap_method = newBootstrapMethod.value;
+    }
+    const created = await post<any>("/clusters", payload);
     ElMessage.success(
       props.mode === "docker"
         ? t("Docker 目标已创建", "Docker host pool created")
@@ -836,9 +1022,203 @@ async function allocatePort() {
   }
 }
 
+async function generateBootstrapCommand() {
+  if (!selectedCluster.value) return;
+  generatingBootstrap.value = true;
+  copiedBootstrapCmd.value = false;
+  try {
+    const payload: Record<string, any> = {
+      role: bootstrapRole.value,
+      mode: bootstrapMode.value,
+      mirror: bootstrapMirror.value,
+      architecture: bootstrapArch.value,
+      existing_cluster:
+        bootstrapRole.value === "control_plane"
+          ? bootstrapExistingCluster.value
+          : false,
+    };
+    if (bootstrapNodeName.value.trim()) {
+      payload.node_name = bootstrapNodeName.value.trim();
+    }
+    if (bootstrapMode.value === "kubeadm" && bootstrapPodCidr.value.trim()) {
+      payload.pod_cidr = bootstrapPodCidr.value.trim();
+    }
+    if (
+      bootstrapMode.value === "k3s_docker" &&
+      bootstrapK3sImage.value.trim()
+    ) {
+      payload.k3s_image = bootstrapK3sImage.value.trim();
+    }
+    const res = await post<any>(
+      `/clusters/${encodeURIComponent(selectedCluster.value.id)}/bootstrap-command`,
+      payload,
+    );
+    bootstrapResult.value = res;
+    if (typeof res?.has_join_config === "boolean") {
+      selectedCluster.value = {
+        ...selectedCluster.value,
+        has_join_config: res.has_join_config,
+      };
+      if (clusterDetail.value) {
+        clusterDetail.value.has_join_config = res.has_join_config;
+        if (clusterDetail.value.cluster) {
+          clusterDetail.value.cluster.has_join_config = res.has_join_config;
+        }
+      }
+      const idx = clusters.value.findIndex(
+        (c) => c.id === selectedCluster.value?.id,
+      );
+      if (idx !== -1) {
+        clusters.value[idx] = {
+          ...clusters.value[idx],
+          has_join_config: res.has_join_config,
+        };
+      }
+    }
+    ElMessage.success(
+      t(
+        "已生成一键部署 / 接入命令",
+        "One-click bootstrap command generated",
+      ),
+    );
+    await loadClusterDetails(selectedCluster.value);
+  } catch (e: any) {
+    ElMessage.error(
+      e.message ||
+        t("生成一键接入命令失败", "Failed to generate bootstrap command"),
+    );
+  } finally {
+    generatingBootstrap.value = false;
+  }
+}
+
+async function copyBootstrapCommand() {
+  const cmd = bootstrapResult.value?.command;
+  if (!cmd) return;
+  try {
+    await navigator.clipboard.writeText(cmd);
+    copiedBootstrapCmd.value = true;
+    if (copyCmdTimer) clearTimeout(copyCmdTimer);
+    copyCmdTimer = setTimeout(() => {
+      copiedBootstrapCmd.value = false;
+    }, 2500);
+    ElMessage.success(
+      t("一键接入命令已复制到剪贴板", "Bootstrap command copied to clipboard"),
+    );
+  } catch {
+    ElMessage.warning(
+      t(
+        "当前环境不支持自动复制，请手动选择复制",
+        "Clipboard access unavailable; please copy manually",
+      ),
+    );
+  }
+}
+
+async function saveJoinConfig() {
+  if (!selectedCluster.value) return;
+  const cmdText = joinConfigCommand.value.trim();
+  const masterUrl = joinConfigMasterUrl.value.trim();
+  const joinToken = joinConfigToken.value.trim();
+  const caCertHash = joinConfigCaCertHash.value.trim();
+  if (!cmdText && (!masterUrl || !joinToken)) {
+    ElMessage.error(
+      t(
+        "请填写完整的 Join Command，或同时填写 Master URL 与 Join Token",
+        "Please enter a full Join Command, or both Master URL and Join Token",
+      ),
+    );
+    return;
+  }
+  savingJoinConfig.value = true;
+  try {
+    const payload: Record<string, any> = {
+      method: joinConfigMethod.value,
+    };
+    if (masterUrl) payload.master_url = masterUrl;
+    if (joinToken) payload.join_token = joinToken;
+    if (caCertHash) payload.ca_cert_hash = caCertHash;
+    if (cmdText) payload.join_command = cmdText;
+
+    const res = await post<any>(
+      `/clusters/${encodeURIComponent(selectedCluster.value.id)}/join-config`,
+      payload,
+    );
+    const nextHasJoin = Boolean(res?.has_join_config ?? true);
+    const nextMethod = (res?.bootstrap_method || joinConfigMethod.value) as BootstrapMode;
+    const nextMasterUrl = res?.master_url || masterUrl;
+
+    selectedCluster.value = {
+      ...selectedCluster.value,
+      has_join_config: nextHasJoin,
+      bootstrap_method: nextMethod,
+      ...(nextMasterUrl ? { api_endpoint: nextMasterUrl } : {}),
+    };
+    if (clusterDetail.value) {
+      clusterDetail.value.has_join_config = nextHasJoin;
+      if (clusterDetail.value.cluster) {
+        clusterDetail.value.cluster.has_join_config = nextHasJoin;
+        clusterDetail.value.cluster.bootstrap_method = nextMethod;
+        if (nextMasterUrl) {
+          clusterDetail.value.cluster.api_endpoint = nextMasterUrl;
+        }
+      }
+    }
+    const idx = clusters.value.findIndex(
+      (c) => c.id === selectedCluster.value?.id,
+    );
+    if (idx !== -1) {
+      clusters.value[idx] = {
+        ...clusters.value[idx],
+        has_join_config: nextHasJoin,
+        bootstrap_method: nextMethod,
+        ...(nextMasterUrl ? { api_endpoint: nextMasterUrl } : {}),
+      };
+    }
+    if (BOOTSTRAP_MODES.includes(nextMethod)) {
+      bootstrapMode.value = nextMethod;
+    }
+    if (bootstrapResult.value) {
+      if (
+        bootstrapResult.value.role === "worker" &&
+        !bootstrapResult.value.has_join_config
+      ) {
+        bootstrapResult.value = null;
+      } else {
+        bootstrapResult.value = {
+          ...bootstrapResult.value,
+          has_join_config: nextHasJoin,
+        };
+      }
+    }
+    joinConfigDialogOpen.value = false;
+    ElMessage.success(
+      t(
+        "集群 Join 凭证已加密保存，现在可生成 Worker 一键加入命令",
+        "Join credentials saved; you can now generate one-click Worker join commands",
+      ),
+    );
+    await loadClusterDetails(selectedCluster.value);
+  } catch (e: any) {
+    ElMessage.error(
+      e.message || t("保存 Join 凭证失败", "Failed to save join credentials"),
+    );
+  } finally {
+    savingJoinConfig.value = false;
+  }
+}
+
 onMounted(loadClusters);
+onUnmounted(() => {
+  if (copyCmdTimer) clearTimeout(copyCmdTimer);
+});
 watch([() => s.projectId, () => props.mode], loadClusters);
-defineExpose({ openCreateDialog, openImportDialog, openEnrollDialog });
+defineExpose({
+  openCreateDialog,
+  openImportDialog,
+  openEnrollDialog,
+  openJoinConfigDialog,
+});
 </script>
 
 <template>
@@ -952,6 +1332,9 @@ defineExpose({ openCreateDialog, openImportDialog, openEnrollDialog });
             <span v-if="c.provisioning_mode">{{
               tProvisionMode(c.provisioning_mode)
             }}</span>
+            <span v-if="c.bootstrap_method">{{
+              tBootstrapMethod(c.bootstrap_method)
+            }}</span>
           </div>
         </button>
       </div>
@@ -1009,12 +1392,35 @@ defineExpose({ openCreateDialog, openImportDialog, openEnrollDialog });
               tone="primary"
             />
             <Badge
+              v-if="mode === 'kubernetes' && clusterBootstrapMethod"
+              :text="tBootstrapMethod(clusterBootstrapMethod)"
+              tone="muted"
+            />
+            <Badge
+              v-if="mode === 'kubernetes'"
+              :text="
+                clusterHasJoinConfig
+                  ? t('Join 凭证已同步', 'Join Credentials Synced')
+                  : t('Join 凭证未配置', 'Join Credentials Not Configured')
+              "
+              :tone="clusterHasJoinConfig ? 'success' : 'warning'"
+            />
+            <Badge
               v-if="clusterDetail?.has_kubeconfig"
               :text="t('Kubeconfig 已加密托管', 'Encrypted Kubeconfig Stored')"
               tone="success"
             />
           </div>
           <div class="actions">
+            <button
+              v-if="mode === 'kubernetes'"
+              type="button"
+              class="btn small"
+              @click="openJoinConfigDialog"
+            >
+              <Icon name="KeyRound" :size="14" />
+              {{ t("配置 Join 凭证", "Configure Join Credentials") }}
+            </button>
             <button
               v-if="mode === 'kubernetes'"
               type="button"
@@ -1081,16 +1487,44 @@ defineExpose({ openCreateDialog, openImportDialog, openEnrollDialog });
               <b>{{ t("供给模式:", "Provisioning:") }}</b>
               {{ tProvisionMode(selectedCluster.provisioning_mode) }}
             </span>
-            <span v-if="mode === 'kubernetes' && selectedCluster.provisioning_mode !== 'imported' && clusterDetail?.install_stage">
-              <b>{{ t("当前安装阶段:", "Install Stage:") }}</b>
-              {{ tInstallStage(clusterDetail.install_stage) }}
+            <span v-if="mode === 'kubernetes' && clusterBootstrapMethod">
+              <b>{{ t("部署方式:", "Bootstrap Method:") }}</b>
+              {{ tBootstrapMethod(clusterBootstrapMethod) }}
+            </span>
+            <span v-if="mode === 'kubernetes'">
+              <b>{{ t("Join 凭证:", "Join Credentials:") }}</b>
+              {{
+                clusterHasJoinConfig
+                  ? t("已同步", "Synced")
+                  : t("未配置", "Not configured")
+              }}
             </span>
             <span
-              v-if="selectedCluster.api_endpoint || clusterDetail?.api_endpoint"
+              v-if="
+                mode === 'kubernetes' &&
+                selectedCluster.provisioning_mode !== 'imported' &&
+                (activeCluster?.install_stage || clusterDetail?.install_stage)
+              "
+            >
+              <b>{{ t("当前安装阶段:", "Install Stage:") }}</b>
+              {{
+                tInstallStage(
+                  activeCluster?.install_stage || clusterDetail?.install_stage,
+                )
+              }}
+            </span>
+            <span
+              v-if="
+                activeCluster?.api_endpoint ||
+                clusterDetail?.api_endpoint ||
+                selectedCluster.api_endpoint
+              "
             >
               <b>{{ t("API 接入地址:", "API Endpoint:") }}</b>
               <code>{{
-                clusterDetail?.api_endpoint || selectedCluster.api_endpoint
+                activeCluster?.api_endpoint ||
+                clusterDetail?.api_endpoint ||
+                selectedCluster.api_endpoint
               }}</code>
             </span>
             <span>
@@ -1210,6 +1644,347 @@ defineExpose({ openCreateDialog, openImportDialog, openEnrollDialog });
           <div v-if="clusterInspect?.namespaces?.length" class="inline" style="flex-wrap: wrap; gap: 6px">
             <span class="form-hint">{{ t("命名空间:", "Namespaces:") }}</span>
             <span v-for="ns in clusterInspect.namespaces" :key="ns" class="code-chip">{{ ns }}</span>
+          </div>
+        </div>
+
+        <!-- Rancher-Style One-Click Node Provisioning Panel (managed & imported clusters) -->
+        <div v-if="mode === 'kubernetes'" class="bootstrap-panel mt">
+          <div class="bootstrap-panel-head">
+            <div>
+              <div class="inline" style="flex-wrap: wrap">
+                <Icon name="Rocket" :size="16" />
+                <h3>
+                  {{
+                    t(
+                      "一键节点部署与集群接入",
+                      "One-Click Node Provisioning & Cluster Attach",
+                    )
+                  }}
+                </h3>
+                <Badge
+                  :text="
+                    clusterHasJoinConfig
+                      ? t('Join 凭证已同步', 'Join Credentials Synced')
+                      : t('Join 凭证未配置', 'Join Credentials Not Configured')
+                  "
+                  :tone="clusterHasJoinConfig ? 'success' : 'warning'"
+                />
+              </div>
+              <p class="form-hint" style="margin: 4px 0 0">
+                {{
+                  t(
+                    "选择节点角色、部署方案与镜像源，生成可在目标 Linux 主机一键执行的 Shell 命令（托管与已导入集群均适用）。",
+                    "Choose node role, provisioning mode, and mirror to generate a ready-to-run shell command for your Linux host (supports both managed and existing/imported clusters).",
+                  )
+                }}
+              </p>
+            </div>
+            <div class="actions">
+              <button
+                type="button"
+                class="btn small"
+                @click="openJoinConfigDialog"
+              >
+                <Icon name="KeyRound" :size="13" />
+                {{ t("配置 Join 凭证", "Configure Join Credentials") }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Role selector -->
+          <div class="bootstrap-role-grid">
+            <button
+              type="button"
+              class="bootstrap-role-card"
+              :class="{ active: bootstrapRole === 'control_plane' }"
+              @click="bootstrapRole = 'control_plane'"
+            >
+              <div class="bootstrap-role-title">
+                <Icon name="Server" :size="15" />
+                <strong>{{ tBootstrapRole("control_plane") }}</strong>
+              </div>
+              <span class="form-hint">
+                {{
+                  t(
+                    "初始化首个或高可用 Master，或接入已有集群的控制面节点并同步 Join 凭证。",
+                    "Bootstrap a primary/HA Master, or attach an existing Master and sync join credentials.",
+                  )
+                }}
+              </span>
+            </button>
+            <button
+              type="button"
+              class="bootstrap-role-card"
+              :class="{ active: bootstrapRole === 'worker' }"
+              @click="bootstrapRole = 'worker'"
+            >
+              <div class="bootstrap-role-title">
+                <Icon name="Cpu" :size="15" />
+                <strong>{{ tBootstrapRole("worker") }}</strong>
+              </div>
+              <span class="form-hint">
+                {{
+                  t(
+                    "将计算节点一键加入当前集群并自动接入 saillet-agent 监控与调度。",
+                    "Join a compute Worker node into this cluster and enroll saillet-agent automatically.",
+                  )
+                }}
+              </span>
+            </button>
+          </div>
+
+          <!-- Attach Existing Master toggle (when control_plane) -->
+          <label
+            v-if="bootstrapRole === 'control_plane'"
+            class="bootstrap-toggle-card"
+          >
+            <el-switch v-model="bootstrapExistingCluster" />
+            <div class="bootstrap-toggle-copy">
+              <div class="inline" style="flex-wrap: wrap">
+                <strong>{{
+                  t("接入已有 Master 节点", "Attach Existing Master")
+                }}</strong>
+                <span class="code-chip">existing_cluster</span>
+              </div>
+              <span class="form-hint">
+                {{
+                  t(
+                    "勾选后不会重装或覆盖 Kubernetes，仅在已有 K3s / Kubernetes Master 上安装 saillet-agent 并自动提取同步集群 Join 凭证。",
+                    "Attaches an existing K3s/Kubernetes Master with saillet-agent and syncs join credentials without reinstalling Kubernetes.",
+                  )
+                }}
+              </span>
+            </div>
+          </label>
+
+          <!-- Actionable hint when worker & !has_join_config -->
+          <div
+            v-if="showWorkerJoinHint"
+            class="notice warning bootstrap-worker-hint"
+          >
+            <Icon name="TriangleAlert" :size="16" />
+            <div class="bootstrap-hint-body">
+              <span>
+                {{
+                  t(
+                    "当前集群尚未配置 Join 凭证（Master URL / Join Token）。您可以先运行或接入控制面 Master 节点，或立即手动配置 Join 凭证。",
+                    "Join credentials (Master URL / Join Token) are not configured for this cluster yet. Run or attach a Master node first, or click Configure Join Credentials right away.",
+                  )
+                }}
+              </span>
+              <button
+                type="button"
+                class="btn small"
+                @click="openJoinConfigDialog"
+              >
+                <Icon name="KeyRound" :size="13" />
+                {{ t("配置 Join 凭证", "Configure Join Credentials") }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Mode, Mirror, Node Name, Arch & optional fields -->
+          <div class="form-grid">
+            <div class="form-field">
+              <label>{{ t("部署方案", "Provisioning Mode") }}</label>
+              <el-select v-model="bootstrapMode">
+                <el-option
+                  v-for="m in BOOTSTRAP_MODES"
+                  :key="m"
+                  :label="tBootstrapMethod(m)"
+                  :value="m"
+                />
+              </el-select>
+            </div>
+            <div class="form-field">
+              <label>{{ t("软件与镜像源", "Mirror Source") }}</label>
+              <el-select v-model="bootstrapMirror">
+                <el-option :label="tMirror('cn')" value="cn" />
+                <el-option :label="tMirror('official')" value="official" />
+              </el-select>
+            </div>
+            <div class="form-field">
+              <label>{{ t("节点名称（可选）", "Node Name (Optional)") }}</label>
+              <el-input
+                v-model="bootstrapNodeName"
+                :placeholder="
+                  bootstrapRole === 'control_plane'
+                    ? t('留空自动生成，例如 master-01', 'Auto-generated if blank, e.g. master-01')
+                    : t('留空自动生成，例如 worker-01', 'Auto-generated if blank, e.g. worker-01')
+                "
+              />
+            </div>
+            <div class="form-field">
+              <label>{{ t("节点架构", "Architecture") }}</label>
+              <el-select v-model="bootstrapArch">
+                <el-option label="Linux / x86_64 (amd64)" value="amd64" />
+                <el-option label="Linux / ARM64 (arm64)" value="arm64" />
+              </el-select>
+            </div>
+            <div
+              v-if="bootstrapMode === 'kubeadm'"
+              class="form-field span-2"
+            >
+              <label>{{ t("Pod 网段 CIDR（可选）", "Pod CIDR (Optional)") }}</label>
+              <el-input
+                v-model="bootstrapPodCidr"
+                class="mono-input"
+                placeholder="10.244.0.0/16"
+              />
+              <span class="form-hint">
+                {{
+                  t(
+                    "仅 kubeadm 初始化控制面时生效，留空默认使用 10.244.0.0/16（适配 Flannel）。",
+                    "Used by kubeadm control-plane init (--pod-network-cidr); defaults to 10.244.0.0/16 if blank.",
+                  )
+                }}
+              </span>
+            </div>
+            <div
+              v-if="bootstrapMode === 'k3s_docker'"
+              class="form-field span-2"
+            >
+              <label>{{
+                t("K3s 容器镜像（可选）", "K3s Container Image (Optional)")
+              }}</label>
+              <el-input
+                v-model="bootstrapK3sImage"
+                class="mono-input"
+                placeholder="rancher/k3s:v1.31.4-k3s1"
+              />
+              <span class="form-hint">
+                {{
+                  t(
+                    "仅 Docker 版 K3s 生效，留空将按所选镜像源自动使用默认镜像。",
+                    "Used by Docker K3s mode; leave blank to use the mirror-default K3s image.",
+                  )
+                }}
+              </span>
+            </div>
+          </div>
+
+          <div class="bootstrap-actions-bar">
+            <span class="form-hint">
+              {{
+                t(
+                  "每次生成将签发绑定该角色的一次性引导令牌（15 分钟有效），并自动登记待接入节点。",
+                  "Each generation issues a role-bound 15-minute bootstrap token and registers the pending node.",
+                )
+              }}
+            </span>
+            <button
+              type="button"
+              class="btn primary"
+              :disabled="generatingBootstrap"
+              @click="generateBootstrapCommand"
+            >
+              <Icon name="Terminal" :size="14" />
+              {{
+                generatingBootstrap
+                  ? t("生成命令中...", "Generating...")
+                  : t("生成一键接入命令", "Generate One-Click Command")
+              }}
+            </button>
+          </div>
+
+          <!-- Generated bootstrap command output -->
+          <div v-if="bootstrapResult" class="bootstrap-output">
+            <div class="bootstrap-output-head">
+              <div class="inline" style="flex-wrap: wrap">
+                <Badge
+                  :text="tBootstrapRole(bootstrapResult.role)"
+                  tone="primary"
+                />
+                <Badge
+                  :text="tBootstrapMethod(bootstrapResult.mode)"
+                  tone="muted"
+                />
+                <Badge :text="tMirror(bootstrapResult.mirror)" tone="muted" />
+                <Badge
+                  v-if="bootstrapResult.existing_cluster"
+                  :text="t('接入已有 Master', 'Attach Existing Master')"
+                  tone="primary"
+                />
+                <Badge
+                  :text="
+                    bootstrapResult.has_join_config
+                      ? t('Join 凭证已同步', 'Join Credentials Synced')
+                      : t('Join 凭证未配置', 'Join Credentials Not Configured')
+                  "
+                  :tone="bootstrapResult.has_join_config ? 'success' : 'warning'"
+                />
+              </div>
+              <button
+                type="button"
+                class="link"
+                @click="bootstrapResult = null"
+              >
+                {{ t("收起", "Dismiss") }}
+              </button>
+            </div>
+
+            <div class="ui-item-meta" style="font-size: 12px">
+              <span v-if="bootstrapResult.node?.name">
+                <b>{{ t("目标节点:", "Node:") }}</b>
+                <code>{{ bootstrapResult.node.name }}</code>
+                <span v-if="bootstrapResult.node?.id" class="muted">
+                  ({{ String(bootstrapResult.node.id).slice(0, 8) }})
+                </span>
+              </span>
+              <span v-if="bootstrapResult.expires_at">
+                <b>{{ t("令牌过期时间:", "Expires At:") }}</b>
+                <code>{{ formatTimestamp(bootstrapResult.expires_at) }}</code>
+              </span>
+              <span v-if="bootstrapResult.agent_endpoint">
+                <b>{{ t("Agent 接入地址:", "Agent Endpoint:") }}</b>
+                <code>{{ bootstrapResult.agent_endpoint }}</code>
+              </span>
+            </div>
+
+            <div class="bootstrap-terminal">
+              <div class="bootstrap-terminal-head">
+                <div class="inline">
+                  <span class="status-dot green" />
+                  <span>bash · {{
+                    t(
+                      "在目标 Linux 主机以 root / sudo 权限执行",
+                      "Run on target Linux host as root / sudo",
+                    )
+                  }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="bootstrap-copy-btn"
+                  @click="copyBootstrapCommand"
+                >
+                  <Icon
+                    :name="copiedBootstrapCmd ? 'Check' : 'ClipboardCheck'"
+                    :size="13"
+                  />
+                  {{
+                    copiedBootstrapCmd
+                      ? t("已复制", "Copied")
+                      : t("复制命令", "Copy Command")
+                  }}
+                </button>
+              </div>
+              <pre class="bootstrap-cmd-pre"><code>{{ bootstrapResult.command }}</code></pre>
+            </div>
+
+            <div
+              v-if="Array.isArray(bootstrapResult.notes) && bootstrapResult.notes.length"
+              class="bootstrap-notes-box"
+            >
+              <strong>{{ t("注意事项", "Notes") }}</strong>
+              <ul class="bootstrap-notes">
+                <li
+                  v-for="(note, idx) in bootstrapResult.notes"
+                  :key="idx"
+                >
+                  {{ note }}
+                </li>
+              </ul>
+            </div>
           </div>
         </div>
 
@@ -1605,7 +2380,7 @@ defineExpose({ openCreateDialog, openImportDialog, openEnrollDialog });
         </div>
         <div class="form-field">
           <label>{{ t("发行版", "Distribution") }}</label>
-          <el-select v-model="newDistro">
+          <el-select v-model="newDistro" @change="onNewDistroChange">
             <el-option
               v-if="mode === 'docker'"
               :label="t('Docker 引擎', 'Docker Engine')"
@@ -1631,6 +2406,34 @@ defineExpose({ openCreateDialog, openImportDialog, openEnrollDialog });
               />
             </template>
           </el-select>
+        </div>
+        <div v-if="mode === 'kubernetes'" class="form-field span-2">
+          <label>{{ t("部署方案", "Provisioning Method") }}</label>
+          <el-select
+            v-model="newBootstrapMethod"
+            @change="onNewBootstrapMethodChange"
+          >
+            <el-option
+              :label="tBootstrapMethod('k3s_native')"
+              value="k3s_native"
+            />
+            <el-option
+              :label="tBootstrapMethod('k3s_docker')"
+              value="k3s_docker"
+            />
+            <el-option
+              :label="tBootstrapMethod('kubeadm')"
+              value="kubeadm"
+            />
+          </el-select>
+          <span class="form-hint">
+            {{
+              t(
+                "方案 A：原生 K3s（systemd，轻量快速）；方案 B：Docker 版 K3s（容器化部署）；方案 C：标准 Kubernetes (kubeadm)。创建后可在集群详情页一键生成节点部署命令。",
+                "Plan A: Native K3s (systemd, lightweight); Plan B: Docker K3s (containerized); Plan C: Standard Kubernetes (kubeadm). Generate node bootstrap commands in Cluster Detail after creation.",
+              )
+            }}
+          </span>
         </div>
         <div class="form-field">
           <label>{{ t("拓扑", "Topology") }}</label>
@@ -1982,6 +2785,120 @@ defineExpose({ openCreateDialog, openImportDialog, openEnrollDialog });
       </div>
     </form>
   </el-dialog>
+
+  <!-- Configure Join Credentials Dialog -->
+  <el-dialog
+    v-model="joinConfigDialogOpen"
+    :title="t('配置集群 Join 凭证', 'Configure Cluster Join Credentials')"
+    width="600px"
+  >
+    <form @submit.prevent="saveJoinConfig">
+      <div class="notice info mb">
+        <Icon name="Info" :size="15" />
+        <span>
+          {{
+            t(
+              "录入集群 Master Join 凭证后，即可为该集群直接生成 Worker 节点一键加入命令。敏感令牌由服务端加密存储，保存后不会明文回显。",
+              "Once saved, you can immediately generate one-click Worker join commands for this cluster. Sensitive tokens are encrypted at rest by the server.",
+            )
+          }}
+        </span>
+      </div>
+      <div class="form-grid">
+        <div class="form-field span-2">
+          <label>{{ t("引导方式 (Method)", "Provisioning Method") }}</label>
+          <el-select v-model="joinConfigMethod">
+            <el-option
+              v-for="m in BOOTSTRAP_MODES"
+              :key="m"
+              :label="tBootstrapMethod(m)"
+              :value="m"
+            />
+          </el-select>
+        </div>
+        <div class="form-field span-2">
+          <label>{{
+            t("完整 Join 命令（可选，支持自动解析）", "Full Join Command (Optional, Auto-Parsed)")
+          }}</label>
+          <el-input
+            v-model="joinConfigCommand"
+            type="textarea"
+            :rows="3"
+            class="mono-input"
+            :placeholder="
+              joinConfigMethod === 'kubeadm'
+                ? 'kubeadm join 10.0.0.10:6443 --token abcdef.0123456789abcdef --discovery-token-ca-cert-hash sha256:...'
+                : 'K3S_URL=https://10.0.0.10:6443 K3S_TOKEN=K10...'
+            "
+          />
+          <span class="form-hint">
+            {{
+              t(
+                "可直接粘贴完整的 kubeadm join 命令或 K3S_URL / K3S_TOKEN 命令，也可在下方逐项填写。",
+                "Paste a full kubeadm join or K3S_URL / K3S_TOKEN command, or fill the structured fields below.",
+              )
+            }}
+          </span>
+        </div>
+        <div class="form-field">
+          <label>{{ t("Master API 地址 (master_url)", "Master URL") }}</label>
+          <el-input
+            v-model="joinConfigMasterUrl"
+            class="mono-input"
+            placeholder="https://10.0.0.10:6443"
+          />
+        </div>
+        <div class="form-field">
+          <label>{{ t("加入令牌 (join_token)", "Join Token") }}</label>
+          <el-input
+            v-model="joinConfigToken"
+            class="mono-input"
+            type="password"
+            show-password
+            :placeholder="
+              joinConfigMethod === 'kubeadm'
+                ? 'abcdef.0123456789abcdef'
+                : 'K10...::server:...'
+            "
+          />
+        </div>
+        <div class="form-field span-2">
+          <label>{{
+            t("CA 证书哈希 (ca_cert_hash，可选)", "CA Cert Hash (ca_cert_hash, Optional)")
+          }}</label>
+          <el-input
+            v-model="joinConfigCaCertHash"
+            class="mono-input"
+            placeholder="sha256:..."
+          />
+          <span class="form-hint">
+            {{
+              t(
+                "kubeadm 模式需要 sha256:... 校验哈希；K3s 模式通常可留空。",
+                "Required for kubeadm discovery verification (sha256:...); optional for K3s.",
+              )
+            }}
+          </span>
+        </div>
+      </div>
+      <div class="dialog-footer-bar">
+        <button
+          type="button"
+          class="btn"
+          @click="joinConfigDialogOpen = false"
+        >
+          {{ t("取消", "Cancel") }}
+        </button>
+        <button type="submit" class="btn primary" :disabled="savingJoinConfig">
+          {{
+            savingJoinConfig
+              ? t("保存中...", "Saving...")
+              : t("保存 Join 凭证", "Save Join Credentials")
+          }}
+        </button>
+      </div>
+    </form>
+  </el-dialog>
 </template>
 <style scoped>
 @media (min-width: 961px) {
@@ -2008,8 +2925,8 @@ defineExpose({ openCreateDialog, openImportDialog, openEnrollDialog });
 .enroll-cmd-pre {
   margin: 0;
   padding: 10px 12px;
-  background: #ffffff;
-  border: 1px solid #d5ebd9;
+  background: var(--surface, var(--panel));
+  border: 1px solid var(--border, var(--line));
   border-radius: 6px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
@@ -2017,6 +2934,200 @@ defineExpose({ openCreateDialog, openImportDialog, openEnrollDialog });
   max-height: 220px;
   overflow: auto;
   white-space: pre;
-  color: #1e293b;
+  color: var(--ink);
+}
+
+.bootstrap-panel {
+  background: var(--surface, var(--panel));
+  border: 1px solid var(--border, var(--line));
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.bootstrap-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bootstrap-panel-head h3 {
+  margin: 0;
+  color: var(--ink);
+}
+.bootstrap-role-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.bootstrap-role-card {
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border, var(--line));
+  background: var(--surface-soft, var(--surface-alt));
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.bootstrap-role-card:hover {
+  border-color: var(--accent, var(--primary));
+}
+.bootstrap-role-card.active {
+  border-color: var(--accent, var(--primary));
+  background: var(--accent-soft, var(--primary-soft));
+  background: color-mix(in srgb, var(--accent, var(--primary)) 10%, var(--surface, var(--panel)));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent, var(--primary)) 25%, transparent);
+}
+.bootstrap-role-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+.bootstrap-role-card.active .bootstrap-role-title {
+  color: var(--accent, var(--primary));
+}
+.bootstrap-toggle-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border, var(--line));
+  background: var(--surface-soft, var(--surface-alt));
+  color: var(--ink);
+  cursor: pointer;
+}
+.bootstrap-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.bootstrap-worker-hint {
+  margin-bottom: 0;
+  align-items: flex-start;
+}
+.bootstrap-hint-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: 1;
+}
+.bootstrap-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+.bootstrap-output {
+  background: var(--surface-soft, var(--surface-alt));
+  border: 1px solid var(--border, var(--line));
+  border-radius: 8px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bootstrap-output-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bootstrap-terminal {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--terminal-border, #253249);
+  background: var(--terminal-bg, #0f172a);
+}
+.bootstrap-terminal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--terminal-head-bg, #1e293b);
+  color: var(--terminal-muted, #94a3b8);
+  font-size: 11px;
+}
+.bootstrap-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.55);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 550;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+.bootstrap-copy-btn:hover {
+  background: rgba(51, 65, 85, 0.85);
+  border-color: rgba(148, 163, 184, 0.65);
+}
+.bootstrap-cmd-pre {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 280px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre;
+  color: var(--terminal-ink, #e2e8f0);
+  background: transparent;
+}
+.bootstrap-notes-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.bootstrap-notes {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ink-soft, var(--muted));
+  line-height: 1.5;
+}
+:global(html.dark) .bootstrap-panel {
+  background: var(--surface, var(--panel));
+  border-color: var(--border, var(--line));
+}
+:global(html.dark) .bootstrap-role-card,
+:global(html.dark) .bootstrap-toggle-card,
+:global(html.dark) .bootstrap-output {
+  background: var(--surface-soft, var(--surface-alt));
+  border-color: var(--border, var(--line));
+}
+:global(html.dark) .bootstrap-role-card.active {
+  background: color-mix(in srgb, var(--accent, var(--primary)) 18%, transparent);
+}
+@media (max-width: 720px) {
+  .bootstrap-role-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

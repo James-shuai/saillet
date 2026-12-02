@@ -24,9 +24,13 @@ import "element-plus/es/components/switch/style/css";
 import "element-plus/es/components/tooltip/style/css";
 import "element-plus/es/components/message/style/css";
 import "element-plus/es/components/message-box/style/css";
+import "element-plus/theme-chalk/dark/css-vars.css";
 import App from "./App.vue";
 import { router } from "./router";
+import { initTheme } from "./utils/theme";
 import "./style.css";
+
+initTheme();
 const app = createApp(App).use(createPinia()).use(router);
 app
   .use(ElDialog)

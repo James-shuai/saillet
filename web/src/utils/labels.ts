@@ -185,6 +185,22 @@ const INSTALL_STAGE_MAP: Record<string, BiLabel> = {
   succeeded: ["部署完成", "Succeeded"],
 };
 
+const BOOTSTRAP_METHOD_MAP: Record<string, BiLabel> = {
+  k3s_native: ["方案 A：原生 K3s", "Plan A: Native K3s"],
+  k3s_docker: ["方案 B：Docker K3s", "Plan B: Docker K3s"],
+  kubeadm: ["方案 C：标准 Kubernetes (kubeadm)", "Plan C: Standard Kubernetes (kubeadm)"],
+};
+
+const BOOTSTRAP_ROLE_MAP: Record<string, BiLabel> = {
+  control_plane: ["控制面节点 (Master / Control Plane)", "Master / Control Plane"],
+  worker: ["工作节点 (Worker Node)", "Worker Node"],
+};
+
+const MIRROR_MAP: Record<string, BiLabel> = {
+  cn: ["国内加速镜像", "China Mirrors"],
+  official: ["官方上游源", "Official Upstream"],
+};
+
 const PIN_SOURCE_MAP: Record<string, BiLabel> = {
   manual: ["手动锁定", "Manual Pin"],
   release: ["发布自动锁定", "Release Auto-Pin"],
@@ -342,6 +358,8 @@ const ALL_MAP: Record<string, BiLabel> = {
   ...STATUS_MAP,
   ...ROLE_MAP,
   ...TOPOLOGY_MAP,
+  ...BOOTSTRAP_METHOD_MAP,
+  ...MIRROR_MAP,
   ...DISTRO_MAP,
   ...PROVISION_MODE_MAP,
   ...RUNTIME_MAP,
@@ -381,6 +399,10 @@ export const tMetric = (v?: string | null) => lookup(METRIC_MAP, v);
 export const tStepType = (v?: string | null) => lookup(STEP_TYPE_MAP, v);
 export const tBackupKind = (v?: string | null) => lookup(BACKUP_KIND_MAP, v);
 export const tInstallStage = (v?: string | null) => lookup(INSTALL_STAGE_MAP, v);
+export const tBootstrapMethod = (v?: string | null) => lookup(BOOTSTRAP_METHOD_MAP, v);
+export const tBootstrapRole = (v?: string | null) => lookup(BOOTSTRAP_ROLE_MAP, v);
+export const tMirror = (v?: string | null) => lookup(MIRROR_MAP, v);
+export const tBootstrapMirror = tMirror;
 export const tPinSource = (v?: string | null) => lookup(PIN_SOURCE_MAP, v);
 export const tCategory = (v?: string | null) => lookup(CATEGORY_MAP, v);
 export const tScope = (v?: string | null) => lookup(SCOPE_MAP, v);

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRouter } from "vue-router";
+import { Sun, Moon } from "lucide-vue-next";
 import { useSession } from "../stores/session";
 import { post } from "../api/client";
 import { isZh, t, toggleLocale } from "../utils/i18n";
+import { theme, toggleTheme } from "../utils/theme";
 import Icon from "../components/Icon.vue";
 import BrandMark from "../components/BrandMark.vue";
 const s = useSession(),
@@ -89,25 +91,65 @@ async function submit() {
           <span class="eyebrow">{{
             t("WELCOME TO SAILLET · 轻帆", "WELCOME TO SAILLET")
           }}</span>
-          <el-tooltip
-            :content="
-              t(
-                'Switch to English / 切换到英文',
-                '切换到简体中文 / Switch to Chinese',
-              )
-            "
-            placement="bottom"
-          >
-            <button
-              type="button"
-              class="btn ghost small"
-              :aria-label="t('切换到英文', 'Switch to Simplified Chinese')"
-              @click="toggleLocale"
+          <div class="login-header-actions">
+            <el-tooltip
+              :content="
+                t(
+                  theme === 'dark' ? '切换至浅色模式' : '切换至深色模式',
+                  theme === 'dark'
+                    ? 'Switch to light theme'
+                    : 'Switch to dark theme',
+                )
+              "
+              placement="bottom"
             >
-              <Icon name="Globe" :size="13" />
-              {{ isZh ? "EN" : "中" }}
-            </button>
-          </el-tooltip>
+              <button
+                type="button"
+                class="btn ghost small icon-only"
+                :aria-label="
+                  t(
+                    theme === 'dark' ? '切换至浅色模式' : '切换至深色模式',
+                    theme === 'dark'
+                      ? 'Switch to light theme'
+                      : 'Switch to dark theme',
+                  )
+                "
+                @click="toggleTheme"
+              >
+                <Sun
+                  v-if="theme === 'dark'"
+                  :size="14"
+                  :stroke-width="1.65"
+                  aria-hidden="true"
+                />
+                <Moon
+                  v-else
+                  :size="14"
+                  :stroke-width="1.65"
+                  aria-hidden="true"
+                />
+              </button>
+            </el-tooltip>
+            <el-tooltip
+              :content="
+                t(
+                  'Switch to English / 切换到英文',
+                  '切换到简体中文 / Switch to Chinese',
+                )
+              "
+              placement="bottom"
+            >
+              <button
+                type="button"
+                class="btn ghost small"
+                :aria-label="t('切换到英文', 'Switch to Simplified Chinese')"
+                @click="toggleLocale"
+              >
+                <Icon name="Globe" :size="13" />
+                {{ isZh ? "EN" : "中" }}
+              </button>
+            </el-tooltip>
+          </div>
         </div>
         <p class="login-tagline">
           <template v-if="isZh">
@@ -188,21 +230,6 @@ async function submit() {
             }}<Icon name="ArrowRight" :size="16" />
           </button>
         </form>
-        <div class="login-divider">{{ t("或先了解平台", "Or explore first") }}</div>
-        <el-tooltip
-          :content="
-            t(
-              '无需登录账号，使用内置示例数据浏览平台完整界面与交互流程',
-              'Explore the full platform UI and workflows with built-in sample data without signing in',
-            )
-          "
-          placement="top"
-        >
-          <router-link class="btn full" to="/demo"
-            >{{ t("浏览设计预览", "Explore Interactive Demo")
-            }}<Icon name="ArrowUpRight" :size="16"
-          /></router-link>
-        </el-tooltip>
         <details class="setup-help">
           <summary>{{
             t("首次启动与管理员初始化", "First-Time Setup & Admin Init")
@@ -227,17 +254,25 @@ async function submit() {
   justify-content: space-between;
   gap: 12px;
 }
+.login-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 .btn.ghost {
   background: transparent;
-  border-color: #e5e9f2;
-  color: #626b7c;
+  border-color: var(--border);
+  color: var(--ink-soft);
   min-height: 26px;
   padding: 3px 9px;
   font-size: 11px;
 }
+.btn.ghost.icon-only {
+  padding: 3px 7px;
+}
 .btn.ghost:hover {
-  background: #f1f3fa;
-  border-color: #d0d7e8;
-  color: #35405b;
+  background: var(--surface-hover);
+  border-color: var(--border-input-hover);
+  color: var(--ink);
 }
 </style>

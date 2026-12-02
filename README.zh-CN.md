@@ -25,14 +25,14 @@
 
 Saillet 用 **单一主控平面（`saillet`，约 45 MB）**、**隔离构建执行器（`saillet-runner`，约 11 MB）** 与 **轻量节点代理（`saillet-agent`，约 11 MB）** 解决这一痛点——内置 **Vue 3 + Element Plus 控制台**，拒绝多余运行时膨胀：
 
-- **分钟级本机体验**：内置 **SQLite（WAL 模式）**，单二进制即可启动完整控制台；也可免登录访问独立 `/demo` 交互预览模式。
+- **分钟级本机体验**：内置 **SQLite（WAL 模式）**，单二进制即可启动由真实后端驱动的完整实时控制台。
 - **生产级可扩展拓扑**：生产环境对接 **PostgreSQL 16**、**Zot**（上游 OCI 仓库）、**BuildKit** 与 **Docker / K3s / Kubernetes**，节点与构建端均通过独立 **TLS 1.3 mTLS** 通道通信。
 
 ---
 
 ## 快速开始（Docker Compose 三步启动）
 
-使用仓库根目录的 [`docker-compose.yml`](./docker-compose.yml) 即可在 3 步内拉取预编译多架构镜像（默认 **Docker Hub**：`jamesshuai/saillet:v0.1.0`，内置 SQLite WAL 与首次启动自动初始化，同时提供 **GHCR** 镜像源）：
+使用仓库根目录的 [`docker-compose.yml`](./docker-compose.yml) 即可在 3 步内拉取预编译多架构镜像（默认 **Docker Hub**：`jamesshuai/saillet:v0.1.1`，内置 SQLite WAL 与首次启动自动初始化，同时提供 **GHCR** 镜像源）：
 
 ```sh
 # 1. 下载 docker-compose.yml
@@ -45,15 +45,14 @@ docker compose up -d
 docker compose logs saillet
 ```
 
-- **登录控制台**：浏览器访问 `http://localhost:8688`，使用用户名 `admin` 与日志中打印的一次性密码登录（首次登录强制修改密码）。
-- **免登录体验**：访问 `http://localhost:8688/demo` 可直接体验全部控制台界面（浏览器示例数据）。
+- **登录控制台**：浏览器访问 `http://localhost:8688`，使用用户名 `admin` 与日志中打印的一次性密码直接登录实时控制台（首次登录强制修改为 12–128 位新密码）。
 - **完整使用教程**：登录后的项目创建、Git 托管、流水线构建、镜像扫描及 Kubernetes/Docker 发布步骤请参考 [平台详细操作手册](./docs/OPERATIONS_MANUAL.zh-CN.md)。
 
 ### 常用 Docker Compose 环境变量
 
 | 环境变量 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `SAILLET_IMAGE` | `jamesshuai/saillet:v0.1.0` | 控制面镜像地址（改为 `ghcr.io/james-shuai/saillet:v0.1.0` 可切换为 GHCR） |
+| `SAILLET_IMAGE` | `jamesshuai/saillet:v0.1.1` | 控制面镜像地址（改为 `ghcr.io/james-shuai/saillet:v0.1.1` 可切换为 GHCR） |
 | `SAILLET_HTTP_PORT` | `8688` | 宿主机映射的 Web 控制台、API、Git HTTP 与 `/v2/` 端口 |
 | `SAILLET_SSH_PORT` | `2222` | 宿主机映射的内置 Git SSH 端口 |
 | `SAILLET_PUBLIC_URL` | `http://localhost:8688` | 对外访问 Origin（配置 HTTPS 反向代理后需同步改写为 `https://...` 域名） |
@@ -62,48 +61,34 @@ docker compose logs saillet
 
 ```sh
 # 示例：改用 GHCR 镜像源、映射 18080 端口并预设初始密码启动
-SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.0 SAILLET_HTTP_PORT=18080 SAILLET_ADMIN_PASSWORD='ChangeMeNow123!' docker compose up -d
+SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.1 SAILLET_HTTP_PORT=18080 SAILLET_ADMIN_PASSWORD='ChangeMeNow123!' docker compose up -d
 ```
 
 ### 官方多架构镜像对照表（`linux/amd64`, `linux/arm64`）
 
 | 组件 | Docker Hub（默认） | GHCR 镜像源 | 核心用途 |
 | :--- | :--- | :--- | :--- |
-| **控制面（`saillet`）** | `jamesshuai/saillet:v0.1.0` | `ghcr.io/james-shuai/saillet:v0.1.0` | 必装核心服务：Web 控制台、API、Git、流水线、OCI 网关、机密库与 K8s 发布 |
-| **构建执行端（`saillet-runner`）** | `jamesshuai/saillet-runner:v0.1.0` | `ghcr.io/james-shuai/saillet-runner:v0.1.0` | 可选独立构建机：通过 TLS 1.3 mTLS 连接主控，调度 BuildKit + Trivy |
-| **节点代理（`saillet-agent`）** | `jamesshuai/saillet-agent:v0.1.0` | `ghcr.io/james-shuai/saillet-agent:v0.1.0` | 可选节点代理：采集 Linux 主机监控指标，并执行带 `saillet.managed=true` 隔离的 Docker/节点操作 |
+| **控制面（`saillet`）** | `jamesshuai/saillet:v0.1.1` | `ghcr.io/james-shuai/saillet:v0.1.1` | 必装核心服务：Web 控制台、API、Git、流水线、OCI 网关、机密库与 K8s 发布 |
+| **构建执行端（`saillet-runner`）** | `jamesshuai/saillet-runner:v0.1.1` | `ghcr.io/james-shuai/saillet-runner:v0.1.1` | 可选独立构建机：通过 TLS 1.3 mTLS 连接主控，调度 BuildKit + Trivy |
+| **节点代理（`saillet-agent`）** | `jamesshuai/saillet-agent:v0.1.1` | `ghcr.io/james-shuai/saillet-agent:v0.1.1` | 可选节点代理：采集 Linux 主机监控指标，并执行带 `saillet.managed=true` 隔离的 Docker/节点操作 |
 
 > 如需对接 PostgreSQL 16 与 Zot OCI 仓库的多主机生产部署，请参考 [`deploy/compose.yaml`](./deploy/compose.yaml)。
 
-### 三端组件分工与 K3s / Kubernetes / Docker 接入指南
+### 三端组件分工与 Rancher 风格一键建群 / 节点接入指南（K3s / Kubernetes / Docker）
 
-个人体验只运行主控平面 **`saillet`**（1 个容器）即可；当需要将镜像构建放到独立构建机，或纳管外部 **Docker 宿主机**、**K3s** 与 **标准 Kubernetes 集群**时，按下方指引接入即可：
+个人体验只运行主控平面 **`saillet`**（1 个容器）即可；在 **「基础设施 → Kubernetes」** 中可直接使用 **Rancher 风格一键集群与节点编排**（也支持导入已有 `kubeconfig` 或接入独立的 **`saillet-runner`** 与 **`saillet-agent`**）：
 
-1. **K3s 集群（组建集群、其他节点加入与接入 Saillet）**：
-   - **初始化控制节点（Master）**：
-     ```sh
-     curl -sfL https://get.k3s.io | sh -
-     sudo cat /var/lib/rancher/k3s/server/node-token   # 复制节点加入令牌
-     ```
-   - **加入其他工作节点（Worker，在每台新节点执行）**：
-     ```sh
-     curl -sfL https://get.k3s.io | K3S_URL=https://<MASTER_IP>:6443 K3S_TOKEN=<NODE_TOKEN> sh -
-     ```
-   - **接入 Saillet**：复制主节点上的 `/etc/rancher/k3s/k3s.yaml`，把 `127.0.0.1` 改成 `<MASTER_IP>`，粘贴到控制台 **「基础设施 → Kubernetes → 加密导入集群」**，点击 **探测实时状态** 即可。
-2. **标准 Kubernetes 集群（`kubeadm` 组网、节点加入与接入 Saillet）**：
-   - **初始化控制平面**：在主节点执行 `kubeadm init --pod-network-cidr=10.244.0.0/16` 并安装网络插件（如 Flannel / Calico），然后生成加入命令：
-     ```sh
-     kubeadm token create --print-join-command
-     ```
-   - **加入其他工作节点**：把上一步输出的 `kubeadm join <MASTER_IP>:6443 --token ... --discovery-token-ca-cert-hash ...` 复制到每台工作节点执行，随后用 `kubectl get nodes` 确认全部 `Ready`。
-   - **接入 Saillet**：导出带内联 Base64 证书（不含 `exec`/`auth-provider`）的完整 `kubeconfig` 并导入 **「基础设施 → Kubernetes → 加密导入集群」**：
-     ```sh
-     kubectl config view --raw --flatten > saillet-k8s.kubeconfig
-     ```
+1. **Rancher 风格一键建群与节点扩缩（`POST /api/v1/clusters/{id}/bootstrap-command`）**：
+   - **方案 A（`k3s_native` 原生 K3s）**：支持 **`cn`（国内镜像源）** / **`official`（官方源）** 一键切换，生成单条 K3s Master 初始化命令与 Worker 节点加入命令，自动注册 `saillet-agent` mTLS 通道并将 `kubeconfig` 与节点加入凭据自动上报回控制面。
+   - **方案 B（`k3s_docker` 容器化 K3s）**：基于 `rancher/k3s` 容器部署 Master 与 Worker 节点，**宿主机仅需安装 Docker**（同样支持 `cn` / `official` 镜像源），无需改动宿主机 systemd 服务。
+   - **方案 C（`kubeadm` 标准 Kubernetes）**：生成标准 Kubernetes（`kubeadm` + Flannel CNI）Master 初始化命令与 Worker 加入命令，支持 `cn` / `official` 镜像源切换。
+2. **已有集群接入支持（免重装关联 Master 与手动配置 Join 凭据）**：
+   - **关联已有 Master（`Attach Existing Master`）**：无需重装已有 K3s / `kubeadm` 主节点，生成并执行基于 TLS 1.3 mTLS 的 `saillet-agent bootstrap-report` 命令，即可自动上报已有集群 API 端点、`kubeconfig` 与加入凭据。
+   - **配置节点加入凭据（`Configure Join Credentials` -> `POST /api/v1/clusters/{id}/join-config`）**：对于通过 **「基础设施 → Kubernetes → 加密导入集群」** 导入的集群，可在控制台手动配置并加密保存加入凭据（API 端点、K3s `node-token` 或 `kubeadm` Token/CA Hash），从而继续为新 Worker 节点生成一键加入命令，并随时点击 **探测实时状态** 校验连通性。
 3. **Docker 宿主机接入（`saillet-agent`）**：
-   - 进入控制台 **「基础设施 → Docker 主机 → 新建主机池 → 签发注册令牌」**（生成 15 分钟单次 `sab_...` 令牌及一键脚本），在目标 Linux Docker 主机运行脚本（或使用容器镜像 `jamesshuai/saillet-agent:v0.1.0` 执行 `enroll` 后常驻 `serve`），即可实时上报监控并纳管 `saillet.managed=true` 容器。
+   - 进入控制台 **「基础设施 → Docker 主机 → 新建主机池 → 签发注册令牌」**（生成 15 分钟单次 `sab_...` 令牌及一键脚本），在目标 Linux Docker 主机运行脚本（或使用容器镜像 `jamesshuai/saillet-agent:v0.1.1` 执行 `enroll` 后常驻 `serve`），即可实时上报监控并纳管 `saillet.managed=true` 容器。
 4. **独立构建节点接入（`saillet-runner`）**：
-   - 进入 **「系统设置 → Runner 管理」** 创建 Runner 池并签发 15 分钟引导令牌，按要求在 `work_dir` 外配置 `0600` 权限的 `runner.json` 后，配合 BuildKit（`buildkitd`）运行 `saillet-runner` 二进制或 `jamesshuai/saillet-runner:v0.1.0`。
+   - 进入 **「系统设置 → Runner 管理」** 创建 Runner 池并签发 15 分钟引导令牌，按要求在 `work_dir` 外配置 `0600` 权限的 `runner.json` 后，配合 BuildKit（`buildkitd`）运行 `saillet-runner` 二进制或 `jamesshuai/saillet-runner:v0.1.1`。
 
 详细建群步骤、端口放行清单与容器化部署参数请阅读 [详细操作手册第 8 章](./docs/OPERATIONS_MANUAL.zh-CN.md#8-基础设施kubernetes-集群docker-主机监控告警与-runneragent-运维)。
 
@@ -164,8 +149,8 @@ flowchart TB
 - **平台备份与离线交付校验**：
   - 通过 CLI（`saillet backup` / `saillet verify-backup`）或管理 API 生成一致的 SQLite（`VACUUM INTO`）与数据目录快照（`git/repos`、`runner-sources`、`artifacts`），**严格排除 `<dataDir>/keys`** 以防明文备份泄露私钥。
   - 支持 Ed25519 签名离线包清单校验（`SAILLET_OFFLINE_PUBLIC_KEY_FILE`）与平台兼容性检查。
-- **内嵌双语 Web 控制台**：
-  - Vue 3 + Element Plus + Pinia + Tailwind CSS 前端资源直接内嵌于 `bin/saillet`（[`internal/webassets/embed.go`](./internal/webassets/embed.go)），支持真实模式、免登录 `/demo` 预览模式，以及一键 `zh-CN` / `en-US` 语言切换。
+- **内嵌实时双语 Web 控制台**：
+  - Vue 3 + Element Plus + Pinia + Tailwind CSS 前端资源直接内嵌于 `bin/saillet`（[`internal/webassets/embed.go`](./internal/webassets/embed.go)），全部界面直连真实后端 API，支持 **浅色 / 深色主题切换**（`saillet_theme`）、**顶栏上下文筛选器跨刷新持久化**（`项目`、`环境`、`资源`）以及一键 `zh-CN` / `en-US` 语言切换。
 
 ### 2. 构建执行端（`saillet-runner` — [`cmd/runner`](./cmd/runner)）
 
@@ -211,7 +196,7 @@ flowchart TB
 3. **乐观并发控制与“未知即冻结”安全机制**：所有关键写操作强制 `If-Match` 版本锁；当 K8s 发布或健康探测遇到网络分区或超时时，平台立即将环境冻结为 `unknown_frozen`，绝不盲目重试；Docker 宿主机操作严格检查 `saillet.managed=true`，绝不误伤宿主机已有容器。
 4. **基于 OCI Digest 固定的直接交付与统一治理**：环境默认采用精简的 **无审批直接交付** 流程（`pipeline_approvals: false`，支持按需开启安全扫描开关，同时控制面保留审批接口）并部署不可变 `sha256` 摘要镜像，配合自动 `_platform_release_*` 制品 Pin 保护，防止清理策略误删线上工作负载。
 5. **内置 AES-256-GCM 机密库与离线/灾备能力**：版本化机密通过 AAD 绑定上下文并提供 `reencrypt-secrets` 轮换命令；备份流程自动排除 `<dataDir>/keys`，支持跨主机一致性校验与恢复演练（`saillet verify-backup`）以及 Ed25519 离线交付包验签。
-6. **开箱即用的双语控制台（`zh-CN` / `en-US`）**：前端全量支持简体中文与英文即时切换，兼顾国内工程团队与国际开源社区协作习惯。
+6. **开箱即用的双语与明暗主题控制台（`zh-CN` / `en-US` · 浅色 / 深色模式）**：前端全量支持简体中文与英文即时切换、浅色/深色主题切换（`saillet_theme`）以及顶栏上下文筛选器跨刷新持久化，兼顾国内工程团队与国际开源社区协作习惯。
 
 ---
 
@@ -222,8 +207,8 @@ flowchart TB
 | 目标运行环境 | 当前支持状态 | 接入与治理方式 | 已实现能力与安全护栏 |
 | :--- | :--- | :--- | :--- |
 | **Docker 宿主机** | **已支持**（通过 `saillet-agent` 节点操作） | `saillet-agent` 通过 TLS 1.3 mTLS（`/agent/v1/*`）接入控制面，并经 Unix Socket 直连宿主机 Docker Engine（[`internal/agentdocker/docker.go`](./internal/agentdocker/docker.go)）。 | 真实 Linux `/proc` 与磁盘遥测；受 `saillet.managed=true` 严格隔离的 `docker_apply` / `docker_stop`；默认 `128 MiB` 内存限制；控制面宿主机路径挂载白名单（禁止 `/`、`docker.sock`、系统目录）与端口冲突预分配。 |
-| **K3s 集群**（单节点 / 多节点） | **已支持**（Kubeconfig 加密导入 + 可选 `saillet-agent`） | 通过控制面 AES-256-GCM 机密库加密导入 K3s `kubeconfig`，并可在 K3s 节点上注册 `saillet-agent` 上报主机指标与执行维护命令。 | 启用 `SAILLET_REAL_PUBLISHER=1` 后，直接调用 K8s HTTPS API 创建/更新 `apps/v1` Deployment 与自动 **`NodePort` Service**（[`internal/publisher/k8s_live.go`](./internal/publisher/k8s_live.go)），注入 `ConfigVersion`/`SecretVersion` 环境变量、校验 `saillet.managed=true` 归属、轮询 `observedGeneration` 与 `availableReplicas`，并支持一键回滚、实时集群/命名空间巡检（`/clusters/:id/inspect`、`/namespaces`）、Deployment/Pod/Events 工作负载检视（`/workloads`）、**副本扩缩容（0–20）**（`/scale`）、**滚动重启**（`/restart`）、Pod 日志快照（`/logs`）与基于 `follow=true` 的 **实时 SSE 容器日志流（`/logs/stream`）**（控制台内置自动滚动与暂停/恢复）。 |
-| **标准与大型 Kubernetes 集群**（`kubeadm`、云厂商托管 K8s、自建 HA 集群） | **已支持应用发布与治理** | 导入任意规模既有集群的 `kubeconfig`（支持 128 KiB 以内标准 YAML/JSON，出于控制面安全拒绝 `exec` / `auth-provider` / 宿主机文件路径字段），可选在节点侧运行 `saillet-agent`。 | 提供免 GitOps 的 `sha256` digest 固定发布与回滚、自动命名空间检查与 **`NodePort` Service** 管理、`saillet.environment_id` 环境归属隔离、五维策略与工作负载准入校验、实时集群/命名空间/工作负载检视（`/inspect`、`/namespaces`、`/workloads`）、**副本扩缩容（0–20）**（`/scale`）、**滚动重启**（`/restart`）、Pod 日志快照与 **实时 SSE 容器日志流**（`/logs`、`/logs/stream`，基于 `follow=true`），以及白名单节点维护（`cordon`、`drain`、`label`、`taint`）。 |
+| **K3s 集群**（单节点 / 多节点） | **已支持**（一键建群扩缩 + Kubeconfig 导入 + `saillet-agent`） | 支持通过 **方案 A（`k3s_native`）** / **方案 B（`k3s_docker`）**（可选 `cn` / `official` 镜像源）一键部署、**关联已有 Master（`Attach Existing Master` -> `saillet-agent bootstrap-report`）**，或导入 `kubeconfig` + **配置加入凭据（`Configure Join Credentials` -> `POST /api/v1/clusters/{id}/join-config`）**。 | 启用 `SAILLET_REAL_PUBLISHER=1` 后，直接调用 K8s HTTPS API 创建/更新 `apps/v1` Deployment 与自动 **`NodePort` Service**（[`internal/publisher/k8s_live.go`](./internal/publisher/k8s_live.go)），注入 `ConfigVersion`/`SecretVersion` 环境变量、校验 `saillet.managed=true` 归属、轮询 `observedGeneration` 与 `availableReplicas`，并支持一键回滚、实时集群/命名空间巡检（`/clusters/:id/inspect`、`/namespaces`）、Deployment/Pod/Events 工作负载检视（`/workloads`）、**副本扩缩容（0–20）**（`/scale`）、**滚动重启**（`/restart`）、Pod 日志快照（`/logs`）与基于 `follow=true` 的 **实时 SSE 容器日志流（`/logs/stream`）**（控制台内置自动滚动与暂停/恢复）。 |
+| **标准与大型 Kubernetes 集群**（`kubeadm`、云厂商托管 K8s、自建 HA 集群） | **已支持一键编排、应用发布与治理** | 支持 **方案 C（`kubeadm` + Flannel）** 一键初始化与扩缩、**关联已有 Master（`saillet-agent bootstrap-report`）**，或导入任意规模既有集群的 `kubeconfig`（支持 128 KiB 以内标准 YAML/JSON，拒绝 `exec` / `auth-provider` / 宿主机路径字段）并可选通过 `POST /api/v1/clusters/{id}/join-config` 配置 Worker 加入凭据。 | 提供免 GitOps 的 `sha256` digest 固定发布与回滚、自动命名空间检查与 **`NodePort` Service** 管理、`saillet.environment_id` 环境归属隔离、五维策略与工作负载准入校验、实时集群/命名空间/工作负载检视（`/inspect`、`/namespaces`、`/workloads`）、**副本扩缩容（0–20）**（`/scale`）、**滚动重启**（`/restart`）、Pod 日志快照与 **实时 SSE 容器日志流**（`/logs`、`/logs/stream`，基于 `follow=true`），以及白名单节点维护（`cordon`、`drain`、`label`、`taint`）。 |
 
 ### 当前范围、验证边界与演进路线图
 
@@ -233,7 +218,7 @@ Saillet 严格区分“已完成编码与沙箱测试的能力”与“尚待外
 - **诚实边界与路线图**：
   1. **外部真实环境联调验收**：针对真实 **PostgreSQL 16**、**Zot**、**BuildKit**、**Docker Engine**、**K3s** 与 **多节点 Kubernetes 集群** 的跨机联调尚未签收，[`deploy/release-status.json`](./deploy/release-status.json) 中对应门禁保持 `false`（`scripts/check-release.py` 默认阻断未验证发行）。
   2. **流水线自动调度执行闭环**：`saillet-runner execute-build` 及执行事实/BuildKit/Trivy 协议桥接（`SAILLET_RUNNER_EXECUTION_FACTS_ENABLED=1`）已编码接入，但控制面自动调度无人值守 `build` 执行与外部 Linux 隔离验收尚待完成（`/api/v1/system/capabilities` 中 `pipeline_execution` 与 `runner_execution` 保持 `false`）。
-  3. **裸机 K8s 自动化安装引导（`install-stage`）**：当前 `POST /clusters/:id/install-stage` 负责集群安装状态机与节点动作编排（`planned -> preflight -> downloading -> verifying -> installing -> joining -> validating -> succeeded`），暂不包含无人值守裸机 OS/kubeadm 自动装机。
+  3. **Rancher 风格与裸机 K8s 安装引导**：控制面现已支持生成 Rancher 风格一键建群、节点加入与已有 Master 关联命令（`POST /api/v1/clusters/{id}/bootstrap-command` 覆盖 `k3s_native` / `k3s_docker` / `kubeadm`，配合 `POST /api/v1/clusters/{id}/join-config` 与 mTLS `saillet-agent bootstrap-report`），而 `POST /clusters/:id/install-stage` 负责跟踪 8 阶段状态机（`planned -> preflight -> downloading -> verifying -> installing -> joining -> validating -> succeeded`），暂不采用无代理 SSH 推送装机。
   4. **Release Publisher 直连 Docker 目标**：当前 `SAILLET_REAL_PUBLISHER=1` 对 `target_kind=kubernetes` 环境执行真实 API 发布；Docker 主机容器目前通过受控节点运维命令（`docker_apply` / `docker_stop`）下发，尚未接入发布引擎一键直发。
   5. **扩展工作负载与代码源适配器**：Helm Chart、`StatefulSet` / `Ingress` / CRD 编排、真实 `traefik_canary` 流量灰度、**Gitee / Codeup** 外部代码源适配、外部仓库服务端克隆/状态回写以及离线 Trivy 漏洞库镜像同步已列入后续路线图。
 
@@ -241,7 +226,7 @@ Saillet 严格区分“已完成编码与沙箱测试的能力”与“尚待外
 
 ## 源码构建与生产部署
 
-### 方案 A：本机体验（单二进制 + 内嵌 SQLite + `/demo`）
+### 方案 A：本机体验（单二进制 + 内嵌 SQLite）
 
 **环境要求**：Go `1.27+`、Node.js `24 LTS`、原生 `git`、C 编译器（`go-sqlite3` 需要 CGO；使用 PostgreSQL 驱动无需 CGO）。
 
@@ -256,8 +241,7 @@ make init-admin
 make run
 ```
 
-- 浏览器访问 `http://127.0.0.1:8688` 登录（首次登录强制修改初始密码）。
-- **界面交互预览（免登录）**：访问 `http://127.0.0.1:8688/demo` 即可体验完整控制台视图（纯浏览器示例数据，不操作真实环境）。
+- 浏览器访问 `http://127.0.0.1:8688` 直接登录由真实后端驱动的实时控制台（首次登录强制修改初始密码）。
 - **前端热更新开发**：终端 1 运行 `make dev`，终端 2 运行 `cd web && sh ../scripts/project-env.sh npm run dev`，随后访问 `http://localhost:5173`。
 
 ### 方案 B：多主机生产拓扑部署
@@ -334,7 +318,7 @@ make run
 - **`saillet-runner`**（`0600` JSON 配置文件含 `server_origin`、`server_ca_file`、`client_cert_file`、`client_key_file`、`work_dir`、`architecture`、`free_slots`、`complete_checkout`）：
   - `check`、`prepare-source`、`prepare-build-input`、`execute-build`、`status`、`preflight`
 - **`saillet-agent`**（`0600` JSON 配置文件含 `server_origin`、`server_ca_file`、`client_cert_file`、`client_key_file`、`state_dir`，可选 `cluster_id`、`node_id`、`role`、`architecture`、`os`、`docker_socket`）：
-  - `enroll`、`renew`、`recover`、`fingerprint`、`poll-once`、`report-metrics`、`serve`、`status`、`version`
+  - `enroll`、`renew`、`recover`、`fingerprint`、`poll-once`、`report-metrics`、`bootstrap-report`、`fetch-join-config`、`serve`、`status`、`version`
 
 ---
 

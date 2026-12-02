@@ -20,7 +20,7 @@ for _ in range(50):
         with urllib.request.urlopen(origin+'/readyz',timeout=1) as response:
             if response.status==200:
                 (data/'server.pid').write_text(str(process.pid)+'\n')
-                print(json.dumps({'pid':process.pid,'preview':origin+'/demo','login':origin+'/login','admin':'existing accounts preserved; initialization is explicit via make init-admin'},ensure_ascii=False))
+                print(json.dumps({'pid':process.pid,'login':origin+'/login','admin':'existing accounts preserved; initialization is explicit via make init-admin'},ensure_ascii=False))
                 break
     except OSError:pass
     time.sleep(.1)

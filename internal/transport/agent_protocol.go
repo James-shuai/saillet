@@ -45,10 +45,39 @@ type agentHandler struct {
 	authority *agentpki.Authority
 }
 
+// resolveAgentSecretVault loads the optional SecretKeyring matching clusters/http vault conventions.
+func resolveAgentSecretVault() *application.SecretKeyring {
+	if explicit := strings.TrimSpace(os.Getenv("SAILLET_MASTER_KEY_FILE")); explicit != "" {
+		absPath, err := filepath.Abs(explicit)
+		if err != nil {
+			return nil
+		}
+		vault, err := application.LoadSecretKeyring(absPath)
+		if err != nil {
+			return nil
+		}
+		return vault
+	}
+	dataDir := strings.TrimSpace(os.Getenv("SAILLET_DATA_DIR"))
+	if dataDir == "" {
+		dataDir = "./data"
+	}
+	for _, name := range []string{"master-keyring.json", "master.json"} {
+		candidate, err := filepath.Abs(filepath.Join(dataDir, "keys", name))
+		if err != nil {
+			continue
+		}
+		if vault, err := application.LoadSecretKeyring(candidate); err == nil {
+			return vault
+		}
+	}
+	return nil
+}
+
 // NewAgentHandler exposes the Node Agent TLS 1.3 + mTLS protocol on a dedicated listener.
 func NewAgentHandler(db *gorm.DB, authority *agentpki.Authority) http.Handler {
 	h := &agentHandler{
-		api:       &API{DB: db},
+		api:       &API{DB: db, SecretVault: resolveAgentSecretVault()},
 		authority: authority,
 	}
 	r := gin.New()
@@ -58,7 +87,7 @@ func NewAgentHandler(db *gorm.DB, authority *agentpki.Authority) http.Handler {
 		c.Header("Cache-Control", "no-store")
 		c.Header("X-Content-Type-Options", "nosniff")
 		limit := int64(65536)
-		if c.Request.URL.Path == "/agent/v1/metrics" {
+		if c.Request.URL.Path == "/agent/v1/metrics" || strings.HasPrefix(c.Request.URL.Path, "/agent/v1/clusters/") {
 			limit = 262144
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
@@ -87,8 +116,17 @@ func NewAgentHandler(db *gorm.DB, authority *agentpki.Authority) http.Handler {
 	r.GET("/agent/v1/commands/poll", h.pollCommands)
 	r.POST("/agent/v1/commands/result", h.reportResult)
 	r.POST("/agent/v1/metrics", h.reportMetrics)
+	r.POST("/agent/v1/clusters/:id/bootstrap-report", h.reportBootstrap)
+	r.GET("/agent/v1/clusters/:id/join-config", h.getJoinConfig)
 	r.NoRoute(func(c *gin.Context) { h.api.fail(c, 404, "NOT_FOUND", "Agent 接口不存在") })
 	return r
+}
+
+func (h *agentHandler) secretVault() *application.SecretKeyring {
+	if h.api.SecretVault != nil {
+		return h.api.SecretVault
+	}
+	return resolveAgentSecretVault()
 }
 
 func (h *agentHandler) agentPeer(c *gin.Context) (*x509.Certificate, error) {
@@ -402,4 +440,91 @@ func (h *agentHandler) reportMetrics(c *gin.Context) {
 		return
 	}
 	h.api.ok(c, 200, ack)
+}
+
+func (h *agentHandler) reportBootstrap(c *gin.Context) {
+	leaf, err := h.agentPeer(c)
+	if err != nil {
+		h.failErr(c, err)
+		return
+	}
+	var in struct {
+		APIEndpoint     string `json:"api_endpoint"`
+		Kubeconfig      string `json:"kubeconfig"`
+		BootstrapMethod string `json:"bootstrap_method"`
+		JoinToken       string `json:"join_token"`
+		CACertHash      string `json:"ca_cert_hash"`
+		JoinCommand     string `json:"join_command"`
+		K8sVersion      string `json:"k8s_version"`
+		CNI             string `json:"cni"`
+	}
+	if !h.api.bind(c, &in) {
+		return
+	}
+	var res *application.ClusterBootstrapReportResult
+	err = h.api.DB.Transaction(func(tx *gorm.DB) error {
+		node, err := application.AuthenticateNode(tx, leaf, false)
+		if err != nil {
+			return err
+		}
+		res, err = application.ReportClusterBootstrap(tx, h.secretVault(), node, application.ClusterBootstrapReportInput{
+			ClusterID:       c.Param("id"),
+			APIEndpoint:     in.APIEndpoint,
+			Kubeconfig:      in.Kubeconfig,
+			BootstrapMethod: in.BootstrapMethod,
+			JoinToken:       in.JoinToken,
+			CACertHash:      in.CACertHash,
+			JoinCommand:     in.JoinCommand,
+			K8sVersion:      in.K8sVersion,
+			CNI:             in.CNI,
+		})
+		if err != nil {
+			return err
+		}
+		return audit(tx, c, node.ID, "", "agent.cluster.bootstrap_report", res.ClusterID, "succeeded")
+	})
+	if err != nil {
+		h.failErr(c, err)
+		return
+	}
+	h.api.ok(c, 200, res)
+}
+
+func (h *agentHandler) getJoinConfig(c *gin.Context) {
+	leaf, err := h.agentPeer(c)
+	if err != nil {
+		h.failErr(c, err)
+		return
+	}
+	clusterID := c.Param("id")
+	var cluster *domain.Cluster
+	var cfg *domain.ClusterJoinConfig
+	err = h.api.DB.Transaction(func(tx *gorm.DB) error {
+		node, err := application.AuthenticateNode(tx, leaf, false)
+		if err != nil {
+			return err
+		}
+		if node.ClusterID != clusterID {
+			return problem(403, "FORBIDDEN", "节点证书不属于目标集群")
+		}
+		cluster, cfg, err = application.DecryptClusterJoinConfig(tx, h.secretVault(), clusterID)
+		if err != nil {
+			return err
+		}
+		return agentIdentityAudit(tx, c, *node, "agent.cluster.join_config", cluster.ID)
+	})
+	if err != nil {
+		h.failErr(c, err)
+		return
+	}
+	h.api.ok(c, 200, gin.H{
+		"cluster_id":       cluster.ID,
+		"distribution":     cluster.Distribution,
+		"bootstrap_method": cfg.Method,
+		"api_endpoint":     cluster.APIEndpoint,
+		"master_url":       cfg.MasterURL,
+		"join_token":       cfg.JoinToken,
+		"ca_cert_hash":     cfg.CACertHash,
+		"join_command":     cfg.JoinCommand,
+	})
 }

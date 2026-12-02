@@ -8,12 +8,15 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -423,5 +426,363 @@ func TestEnrollmentOptionalFingerprintAndBootstrapMetadata(t *testing.T) {
 	}
 	if certResp.Node.Status != "active" || certResp.Node.PubkeyFingerprint != fp {
 		t.Fatalf("expected bound fingerprint %s, got %+v", fp, certResp.Node)
+	}
+}
+
+func TestClusterBootstrapHTTPAndMTLSFlow(t *testing.T) {
+	h, authority, _ := clusterSetup(t)
+	projectID := h.createProject()
+	t.Setenv("SAILLET_MASTER_KEY_FILE", filepath.Join(h.dir, "keys", "master.json"))
+
+	// Create managed cluster with bootstrap_method and verify initial flags on Get & List.
+	status, out, _ := h.send("POST", "/api/v1/clusters", map[string]any{
+		"project_id":       projectID,
+		"name":             "k3s-bootstrap-edge",
+		"runtime_kind":     "kubernetes",
+		"distribution":     "k3s",
+		"topology":         "multi",
+		"bootstrap_method": "k3s_native",
+	}, "boot-cluster-1", nil)
+	if status != 201 {
+		t.Fatalf("create cluster %d %v", status, out)
+	}
+	clusterID := data(out)["id"].(string)
+	if data(out)["bootstrap_method"] != "k3s_native" || data(out)["has_join_config"] != false {
+		t.Fatalf("unexpected cluster bootstrap fields: %v", data(out))
+	}
+
+	// Also create a second cluster for cross-cluster mTLS authorization testing.
+	status, outB, _ := h.send("POST", "/api/v1/clusters", map[string]any{
+		"project_id":   projectID,
+		"name":         "other-cluster",
+		"runtime_kind": "kubernetes",
+		"distribution": "k3s",
+		"topology":     "single",
+	}, "boot-cluster-2", nil)
+	if status != 201 {
+		t.Fatalf("create cluster B %d %v", status, outB)
+	}
+	otherClusterID := data(outB)["id"].(string)
+
+	// Start TLS 1.3 + mTLS Agent server with env metadata configured.
+	srv, serverCAFile := agentTLSServer(t, h, authority)
+	t.Setenv("SAILLET_AGENT_ADDR", "0.0.0.0:18444")
+	t.Setenv("SAILLET_AGENT_TLS_CA", serverCAFile)
+
+	// Generate control_plane bootstrap command.
+	status, cmdOut, _ := h.send("POST", "/api/v1/clusters/"+clusterID+"/bootstrap-command", map[string]any{
+		"role":   "control_plane",
+		"mode":   "k3s_native",
+		"mirror": "cn",
+	}, "boot-cmd-cp-1", nil)
+	if status != 201 {
+		t.Fatalf("bootstrap-command cp failed: %d %v", status, cmdOut)
+	}
+	cpData := data(cmdOut)
+	cpTok, _ := cpData["bootstrap_token"].(string)
+	cpCmd, _ := cpData["command"].(string)
+	cpNodeID := cpData["node"].(map[string]any)["id"].(string)
+	if cpTok == "" || !strings.Contains(cpCmd, cpTok) || cpData["agent_endpoint"] != "https://localhost:18444" {
+		t.Fatalf("unexpected bootstrap-command response: %v", cpData)
+	}
+
+	// Idempotent replay MUST NOT leak bootstrap_token in field or command.
+	status, replayOut, hdr := h.send("POST", "/api/v1/clusters/"+clusterID+"/bootstrap-command", map[string]any{
+		"role":   "control_plane",
+		"mode":   "k3s_native",
+		"mirror": "cn",
+	}, "boot-cmd-cp-1", nil)
+	if status != 201 || hdr.Get("X-Idempotent-Replayed") != "true" {
+		t.Fatalf("expected idempotent replay, got %d", status)
+	}
+	replayJSON, _ := json.Marshal(data(replayOut))
+	if strings.Contains(string(replayJSON), cpTok) {
+		t.Fatalf("bootstrap token leaked on idempotent replay: %s", string(replayJSON))
+	}
+
+	// Enroll control-plane node via agentclient.
+	bc, err := agentclient.NewBootstrapClient(srv.URL, serverCAFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bc.Close()
+
+	cpDir := t.TempDir()
+	cpCSR, _, cpKeyPath, _ := agentKeypairFiles(t, cpDir)
+	cpCertResp, err := bc.Enroll(t.Context(), agentclient.EnrollRequest{
+		BootstrapToken: cpTok,
+		CSRPEM:         cpCSR,
+		ClusterID:      clusterID,
+		NodeID:         cpNodeID,
+		Role:           "control_plane",
+		OS:             "linux",
+		Architecture:   "amd64",
+	})
+	if err != nil {
+		t.Fatalf("control-plane enroll failed: %v", err)
+	}
+	cpCertPath := filepath.Join(cpDir, "agent.crt")
+	if err := os.WriteFile(cpCertPath, []byte(cpCertResp.CertificatePEM), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cpClient, err := agentclient.New(agentclient.Config{
+		Origin:         srv.URL,
+		ServerCAFile:   serverCAFile,
+		ClientCertFile: cpCertPath,
+		ClientKeyFile:  cpKeyPath,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cpClient.Close()
+
+	// Fetching join-config before it exists MUST return clean 404 NOT_FOUND.
+	if _, err := cpClient.FetchJoinConfig(t.Context(), clusterID); err == nil {
+		t.Fatal("expected NOT_FOUND before join config exists")
+	} else {
+		var ae *agentclient.Error
+		if !errors.As(err, &ae) || ae.Code != "NOT_FOUND" {
+			t.Fatalf("expected NOT_FOUND, got %v", err)
+		}
+	}
+
+	// Cross-cluster access MUST return FORBIDDEN.
+	goodKC := "apiVersion: v1\nkind: Config\nclusters:\n- name: c1\n  cluster:\n    server: https://10.88.0.10:6443\nusers:\n- name: u1\n  user:\n    token: secret-kube-tok\n"
+	if _, err := cpClient.ReportBootstrap(t.Context(), otherClusterID, agentclient.BootstrapReportRequest{
+		APIEndpoint:     "https://10.88.0.10:6443",
+		Kubeconfig:      goodKC,
+		BootstrapMethod: "k3s_native",
+		JoinToken:       "K10crosscluster::server:secret",
+	}); err == nil {
+		t.Fatal("expected FORBIDDEN on cross-cluster bootstrap-report")
+	} else {
+		var ae *agentclient.Error
+		if !errors.As(err, &ae) || ae.Code != "FORBIDDEN" {
+			t.Fatalf("expected FORBIDDEN, got %v", err)
+		}
+	}
+
+	// Control-plane reports bootstrap over mTLS.
+	repResp, err := cpClient.ReportBootstrap(t.Context(), clusterID, agentclient.BootstrapReportRequest{
+		APIEndpoint:     "https://10.88.0.10:6443",
+		Kubeconfig:      goodKC,
+		BootstrapMethod: "k3s_native",
+		JoinToken:       "K10realnode::server:tok12345",
+		K8sVersion:      "v1.31.4+k3s1",
+		CNI:             "flannel",
+	})
+	if err != nil {
+		t.Fatalf("ReportBootstrap failed: %v", err)
+	}
+	if repResp.Status != "ready" || repResp.InstallStage != "succeeded" || !repResp.HasJoinConfig {
+		t.Fatalf("unexpected ReportBootstrap response: %+v", repResp)
+	}
+
+	// Verify GET /clusters and GET /clusters/:id show has_join_config=true and zero secret leakage.
+	status, listOut, _ := h.send("GET", "/api/v1/clusters?project_id="+projectID, nil, "", nil)
+	if status != 200 {
+		t.Fatalf("list clusters %d %v", status, listOut)
+	}
+	listRaw, _ := json.Marshal(listOut)
+	if strings.Contains(string(listRaw), "K10realnode") || strings.Contains(string(listRaw), "secret-kube-tok") {
+		t.Fatalf("secrets leaked in cluster list: %s", string(listRaw))
+	}
+	foundCluster := false
+	for _, rawItem := range data(listOut)["items"].([]any) {
+		item := rawItem.(map[string]any)
+		if item["id"] == clusterID {
+			foundCluster = true
+			if item["has_join_config"] != true || item["bootstrap_method"] != "k3s_native" {
+				t.Fatalf("unexpected cluster list item flags: %v", item)
+			}
+		}
+	}
+	if !foundCluster {
+		t.Fatal("created cluster missing from list")
+	}
+
+	status, detailOut, _ := h.send("GET", "/api/v1/clusters/"+clusterID, nil, "", nil)
+	if status != 200 {
+		t.Fatalf("get cluster %d %v", status, detailOut)
+	}
+	if data(detailOut)["has_kubeconfig"] != true || data(detailOut)["has_join_config"] != true {
+		t.Fatalf("unexpected get cluster flags: %v", data(detailOut))
+	}
+	if data(detailOut)["cluster"].(map[string]any)["has_join_config"] != true {
+		t.Fatalf("expected cluster.has_join_config=true: %v", data(detailOut)["cluster"])
+	}
+
+	// Generate worker command -> enroll worker -> fetch join config over mTLS.
+	status, wOut, _ := h.send("POST", "/api/v1/clusters/"+clusterID+"/bootstrap-command", map[string]any{
+		"role":   "worker",
+		"mode":   "k3s_native",
+		"mirror": "cn",
+	}, "boot-cmd-worker-1", nil)
+	if status != 201 {
+		t.Fatalf("bootstrap-command worker failed: %d %v", status, wOut)
+	}
+	wData := data(wOut)
+	if wData["has_join_config"] != true {
+		t.Fatalf("expected has_join_config=true for worker command: %v", wData)
+	}
+	wTok := wData["bootstrap_token"].(string)
+	wNodeID := wData["node"].(map[string]any)["id"].(string)
+
+	wDir := t.TempDir()
+	wCSR, _, wKeyPath, _ := agentKeypairFiles(t, wDir)
+	wCertResp, err := bc.Enroll(t.Context(), agentclient.EnrollRequest{
+		BootstrapToken: wTok,
+		CSRPEM:         wCSR,
+		ClusterID:      clusterID,
+		NodeID:         wNodeID,
+		Role:           "worker",
+		OS:             "linux",
+		Architecture:   "amd64",
+	})
+	if err != nil {
+		t.Fatalf("worker enroll failed: %v", err)
+	}
+	wCertPath := filepath.Join(wDir, "agent.crt")
+	if err := os.WriteFile(wCertPath, []byte(wCertResp.CertificatePEM), 0600); err != nil {
+		t.Fatal(err)
+	}
+	wClient, err := agentclient.New(agentclient.Config{
+		Origin:         srv.URL,
+		ServerCAFile:   serverCAFile,
+		ClientCertFile: wCertPath,
+		ClientKeyFile:  wKeyPath,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wClient.Close()
+
+	joinResp, err := wClient.FetchJoinConfig(t.Context(), clusterID)
+	if err != nil {
+		t.Fatalf("worker FetchJoinConfig failed: %v", err)
+	}
+	if joinResp.MasterURL != "https://10.88.0.10:6443" || joinResp.JoinToken != "K10realnode::server:tok12345" || joinResp.BootstrapMethod != "k3s_native" {
+		t.Fatalf("unexpected FetchJoinConfig result: %+v", joinResp)
+	}
+
+	// Update join config via HTTP POST /api/v1/clusters/:id/join-config (kubeadm join_command deriving master_url).
+	kubeJoinCmd := "kubeadm join 10.99.0.5:6443 --token abcdef.0123456789abcdef --discovery-token-ca-cert-hash sha256:" + strings.Repeat("b", 64)
+	status, jcOut, _ := h.send("POST", "/api/v1/clusters/"+clusterID+"/join-config", map[string]any{
+		"method":       "kubeadm",
+		"join_command": kubeJoinCmd,
+	}, "save-join-cfg-1", nil)
+	if status != 200 {
+		t.Fatalf("save join-config failed: %d %v", status, jcOut)
+	}
+	if data(jcOut)["master_url"] != "https://10.99.0.5:6443" || data(jcOut)["has_join_config"] != true || data(jcOut)["bootstrap_method"] != "kubeadm" {
+		t.Fatalf("unexpected join-config response: %v", data(jcOut))
+	}
+
+	joinResp2, err := wClient.FetchJoinConfig(t.Context(), clusterID)
+	if err != nil {
+		t.Fatalf("worker FetchJoinConfig after update failed: %v", err)
+	}
+	if joinResp2.JoinCommand != kubeJoinCmd || joinResp2.MasterURL != "https://10.99.0.5:6443" || joinResp2.BootstrapMethod != "kubeadm" {
+		t.Fatalf("unexpected updated FetchJoinConfig result: %+v", joinResp2)
+	}
+}
+
+func TestAgentBootstrapBodyLimitAndMissingVaultFailsClosed(t *testing.T) {
+	h, authority, _ := clusterSetup(t)
+	projectID := h.createProject()
+	// Point to missing keyring before creating NewAgentHandler so vault is nil.
+	t.Setenv("SAILLET_MASTER_KEY_FILE", filepath.Join(t.TempDir(), "nonexistent.json"))
+
+	status, out, _ := h.send("POST", "/api/v1/clusters", map[string]any{
+		"project_id":       projectID,
+		"name":             "no-vault-cluster",
+		"runtime_kind":     "kubernetes",
+		"distribution":     "k3s",
+		"bootstrap_method": "k3s_native",
+	}, "no-vault-cl", nil)
+	if status != 201 {
+		t.Fatalf("create cluster %d %v", status, out)
+	}
+	clusterID := data(out)["id"].(string)
+
+	credDir := t.TempDir()
+	csrPEM, fp, keyPath, _ := agentKeypairFiles(t, credDir)
+	status, enrOut, _ := h.send("POST", "/api/v1/clusters/"+clusterID+"/enrollments", map[string]any{
+		"name":               "cp-novault",
+		"role":               "control_plane",
+		"architecture":       "amd64",
+		"os":                 "linux",
+		"pubkey_fingerprint": fp,
+	}, "no-vault-enr", nil)
+	if status != 201 {
+		t.Fatalf("create enrollment %d %v", status, enrOut)
+	}
+	tok := data(enrOut)["bootstrap_token"].(string)
+	nodeID := data(enrOut)["node"].(map[string]any)["id"].(string)
+
+	srv, serverCAFile := agentTLSServer(t, h, authority)
+	bc, err := agentclient.NewBootstrapClient(srv.URL, serverCAFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bc.Close()
+	certResp, err := bc.Enroll(t.Context(), agentclient.EnrollRequest{
+		BootstrapToken: tok,
+		CSRPEM:         csrPEM,
+		ClusterID:      clusterID,
+		NodeID:         nodeID,
+		Role:           "control_plane",
+		OS:             "linux",
+		Architecture:   "amd64",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPath := filepath.Join(credDir, "agent.crt")
+	if err := os.WriteFile(certPath, []byte(certResp.CertificatePEM), 0600); err != nil {
+		t.Fatal(err)
+	}
+	client, err := agentclient.New(agentclient.Config{
+		Origin:         srv.URL,
+		ServerCAFile:   serverCAFile,
+		ClientCertFile: certPath,
+		ClientKeyFile:  keyPath,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	// Missing vault fails closed with SECRET_VAULT_UNAVAILABLE.
+	if _, err := client.ReportBootstrap(t.Context(), clusterID, agentclient.BootstrapReportRequest{
+		APIEndpoint:     "https://10.0.0.10:6443",
+		BootstrapMethod: "k3s_native",
+	}); err == nil {
+		t.Fatal("expected error when vault is unavailable")
+	} else {
+		var ae *agentclient.Error
+		if !errors.As(err, &ae) || ae.Code != "SECRET_VAULT_UNAVAILABLE" {
+			t.Fatalf("expected SECRET_VAULT_UNAVAILABLE, got %v", err)
+		}
+	}
+
+	// Oversized request (> 262144 bytes) on /agent/v1/clusters/:id/bootstrap-report is rejected.
+	pair, err := tls.LoadX509KeyPair(certPath, keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawHTTP := srv.Client()
+	tr := rawHTTP.Transport.(*http.Transport).Clone()
+	tr.TLSClientConfig = tr.TLSClientConfig.Clone()
+	tr.TLSClientConfig.Certificates = []tls.Certificate{pair}
+	rawHTTP.Transport = tr
+	oversized := `{"api_endpoint":"https://10.0.0.10:6443","bootstrap_method":"k3s_native","kubeconfig":"` + strings.Repeat("a", 270000) + `"}`
+	resp, err := rawHTTP.Post(srv.URL+"/agent/v1/clusters/"+clusterID+"/bootstrap-report", "application/json", strings.NewReader(oversized))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode == 200 {
+		t.Fatal("expected oversized bootstrap-report payload to be rejected")
 	}
 }

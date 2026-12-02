@@ -34,15 +34,13 @@ Saillet delivers private Git hosting, Merge Requests, DAG CI pipelines, an OCI `
 | **`saillet-runner`** | `cmd/runner` | ~11 MB | Isolated build execution client connecting exclusively over TLS 1.3 mTLS (`/runner/v1/*`). Handles lease reservations, deterministic `saillet-source-tar-v1` chunked source handoffs, BuildKit (`buildctl`) image builds, optional post-build Trivy scanning, redacted log streaming, and OCI-layout tar uploads. |
 | **`saillet-agent`** | `cmd/agent` | ~11 MB | Lightweight runtime node agent connecting exclusively over TLS 1.3 mTLS (`/agent/v1/*`). Collects Linux `/proc` & disk telemetry with an offline `journal.json` buffer, executes allowlisted declarative commands (`cordon`, `drain`, `label`, `taint`, `rotate_cert`, `docker_apply`, `docker_stop`, `install_stage`), and governs local Docker containers via Unix socket. |
 
-### 1.2 Live Console vs. `/demo` Preview Mode
+### 1.2 Live Console, Theme Switching & Persistent Context
 
-Saillet embeds both the production **Live Console** and an interactive **`/demo` Preview Mode** in the same web bundle:
+Saillet serves a single unified **Live Console** backed directly by real control-plane APIs, SQLite/PostgreSQL persistence, bare Git repositories, Zot OCI registry, and live Docker/Kubernetes targets—with no static preview or mock mode:
 
-- **Entering `/demo` from `/login`**: Click **`Explore Interactive Demo`** on the sign-in page to explore all screens without authenticating.
-- **Toggling inside the Console**: Click the top-right User Avatar menu and select **`Explore Demo Preview`** ↔ **`Enter Live Console`**, or click the mode pill next to the breadcrumb (`Live Console` ↔ `Demo Preview · Sample Data`).
-
-> [!NOTE]
-> **`/demo` Mode Isolation**: `/demo` operates exclusively on browser-side sample data (`web/src/data.ts`) and never dispatches API mutations, database writes, or cluster operations. Additionally, `/demo` pipeline examples still display older 7-step preview templates (including an `approval` stage) compared to the Live Console's streamlined no-approval pipeline builder (`pipeline_approvals: false`).
+- **Direct Sign-In**: Operators sign in directly at `/login` using local credentials (Argon2id) or configured OIDC providers.
+- **Light & Dark Theme Switching (`saillet_theme`)**: Use the top-bar theme toggle button to switch between **Light** and **Dark** modes at any time; your preference is persisted in `localStorage` (`saillet_theme`) and updates all console panels, tables, and Element Plus controls via semantic CSS theme tokens.
+- **Persistent Top-Bar Context Filters**: The top-bar **`Project`**, **`Environment`**, and **`Resource`** scope selectors are persisted across browser refreshes, keeping your active working context intact when reloading or switching between workspaces.
 
 ### 1.3 Login & Password Security Policy
 
@@ -61,7 +59,7 @@ Saillet embeds both the production **Live Console** and an interactive **`/demo`
 
 ![Saillet Console Sign-In Page](./images/manual/en-US/01-login.png)
 
-*Figure 1: Saillet Console sign-in page (`/login`) showing the workspace login form, top-right bilingual switcher, interactive demo entry, and first-time admin setup guidance.*
+*Figure 1: Saillet Console sign-in page (`/login`) showing the workspace login form, top-right bilingual switcher, and first-time admin setup guidance.*
 
 ### 1.4 Console Navigation Map
 
@@ -76,7 +74,7 @@ The primary left sidebar organizes **12 entries** across **4 groups**:
 | **Delivery** | `Registry` | `/registry` | Project OCI quota ledger, image repositories/tags, layer inspection, tarball export, CVE scans & PDF reports, Pins, and Retention policies. |
 | **Delivery** | `Releases` | `/applications` | Applications, environments, immutable `Config Versions`, encrypted `Secrets`, digest-pinned releases, live K8s runtime ops, SSE logs, and rollbacks. |
 | **Infrastructure** | `Docker Hosts` | `/docker` | Docker host pools, `saillet-agent` enrollment, container ownership registration, TCP port reservations, and label-fenced `docker_apply`/`docker_stop`. |
-| **Infrastructure** | `Kubernetes` | `/kubernetes` | Encrypted kubeconfig import, managed cluster lifecycle (K3s / Upstream / Custom), `Inspect Live`, preflight checks, and node enrollment. |
+| **Infrastructure** | `Kubernetes` | `/kubernetes` | Rancher-style one-click bootstrap (`k3s_native`, `k3s_docker`, `kubeadm` with `cn`/`official` mirrors), `Attach Existing Master` (`bootstrap-report`), `Configure Join Credentials`, encrypted kubeconfig import, `Inspect Live`, and node enrollment. |
 | **Infrastructure** | `Monitoring` | `/monitoring` | Live Linux `/proc` & disk node telemetry (`Unknown` when offline), threshold alert rules, on-demand alert evaluation, and alert event history. |
 | **Platform** | `Permissions` | `/permissions` | User & project permission matrix (`system_admin`), 5D Casbin resource policies & dry-run evaluator, project teams, and role capability reference. |
 | **Platform** | `Audit Logs` | `/audits` | Authorized audit trail in `Asia/Shanghai` with raw event code tooltips, Request ID JSON modal, and JSON export. |
@@ -86,19 +84,19 @@ The primary left sidebar organizes **12 entries** across **4 groups**:
 
 Across the top bar and sidebar footer, operators have constant access to:
 
-- **Project Switcher** (`Current Project` / `Select project`): Scopes Repositories, Pipelines, Registry, Releases, Clusters, Monitoring, 5D Policies, Webhooks, and Runners to the active project.
-- **Environment Scope Filter**: `All Environments` / `Testing` / `Production` (quick reset banner appears when filtered).
-- **Resource Scope Filter**: `All Resources` / `Docker Containers` / `Kubernetes Clusters`.
+- **Project Switcher** (`Current Project` / `Select project`): Scopes Repositories, Pipelines, Registry, Releases, Clusters, Monitoring, 5D Policies, Webhooks, and Runners to the active project (persisted in `localStorage` under `saillet_selected_project`).
+- **Environment Scope Filter**: `All Environments` / `Testing` / `Production` (persisted in `localStorage` under `saillet_selected_env`; quick reset banner appears when filtered).
+- **Resource Scope Filter**: `All Resources` / `Docker Containers` / `Kubernetes Clusters` (persisted in `localStorage` under `saillet_selected_resource`).
 - **Quick Search** (`Search current page`): Press `/` outside text inputs to focus immediately.
 - **Releases Shortcut**: Clipboard-check icon jumping directly to `Releases` (`/applications`).
+- **Theme Switcher** (`Light` / `Dark`): Toggles the console between Light and Dark UI modes (persisted in `localStorage` under `saillet_theme`).
 - **Instant Bilingual Switcher** (`EN` / `ZH` with globe icon): Switches all UI labels, tooltips, and PDF report exports between `en-US` and `zh-CN` (persisted in `localStorage` under `saillet_locale`).
-- **Notifications Bell**: Opens the Notifications popover with a quick link to `View Audit Logs →`.
-- **User Avatar Menu**: Displays display name and role badge (`System Admin` / `User`), `Explore Demo Preview` ↔ `Enter Live Console`, **`Access Tokens & SSH Keys`** drawer trigger, and `Sign Out`.
+- **User Avatar Menu**: Displays display name and role badge (`System Admin` / `User`), **`Access Tokens & SSH Keys`** drawer trigger, and **`Sign Out`**.
 - **Connectivity Indicator** (bottom-left sidebar footer): Displays **`Platform Online`** (green dot) or **`Network Offline`** (red dot + top warning banner reminding operators that background server operations continue running).
 
 ![Saillet Dashboard and Sidebar Navigation](./images/manual/en-US/02-dashboard.png)
 
-*Figure 2: Saillet Live Console Dashboard showing the 4-group/12-item navigation sidebar, topbar context filters, Platform Online indicator, KPI summary cards, and recent audit logs.*
+*Figure 2: Saillet Live Console Dashboard showing the 4-group/12-item navigation sidebar, persistent topbar context filters, Platform Online indicator, KPI summary cards, and recent audit logs.*
 
 ---
 
@@ -125,8 +123,7 @@ make init-admin
 make run
 ```
 
-- Open `http://127.0.0.1:8688` and sign in with the printed one-time password (you will immediately be prompted to set a 12–128 character password).
-- Visit `http://127.0.0.1:8688/demo` at any time for unauthenticated UI previewing.
+- Open `http://127.0.0.1:8688` and sign in directly to the live console with the printed one-time password (you will immediately be prompted to set a 12–128 character password).
 - **Frontend Hot-Reload Development**:
   ```sh
   # Terminal 1: Control Plane configured for Vite dev origin
@@ -616,84 +613,90 @@ Selecting a Kubernetes environment and clicking **`Runtime & Live Logs`** provid
 
 | Component | Binary / Image | Role & Deployment Location |
 | :--- | :--- | :--- |
-| **`saillet`** | `jamesshuai/saillet:v0.1.0` (or `./bin/saillet`) | **Required Control Plane**: Hosts Web Console, REST API, native Git, Pipelines, OCI `/v2/` gateway, secret vault, and Kubernetes publisher (default HTTP port `8688`, optional Git SSH `2222`). Run this alone for evaluation or small teams. |
-| **`saillet-runner`** | `jamesshuai/saillet-runner:v0.1.0` (or `./bin/saillet-runner`) | **Optional Build Runner**: Runs on dedicated Linux build machines alongside BuildKit (`buildkitd`) + optional Trivy; connects over TLS 1.3 mTLS (`SAILLET_RUNNER_ADDR`, e.g., `8445` / `9443`) to execute container image builds outside the control plane. |
-| **`saillet-agent`** | `jamesshuai/saillet-agent:v0.1.0` (or `./bin/saillet-agent`) | **Optional Node Agent**: Runs on target Docker hosts or K3s/Kubernetes nodes over TLS 1.3 mTLS (`SAILLET_AGENT_ADDR`, e.g., `8444` / `9444`) to stream real Linux `/proc` & disk telemetry and perform allowlisted Docker container / node operations. |
+| **`saillet`** | `jamesshuai/saillet:v0.1.1` (or `./bin/saillet`) | **Required Control Plane**: Hosts Web Console, REST API, native Git, Pipelines, OCI `/v2/` gateway, secret vault, and Kubernetes publisher (default HTTP port `8688`, optional Git SSH `2222`). Run this alone for evaluation or small teams. |
+| **`saillet-runner`** | `jamesshuai/saillet-runner:v0.1.1` (or `./bin/saillet-runner`) | **Optional Build Runner**: Runs on dedicated Linux build machines alongside BuildKit (`buildkitd`) + optional Trivy; connects over TLS 1.3 mTLS (`SAILLET_RUNNER_ADDR`, e.g., `8445` / `9443`) to execute container image builds outside the control plane. |
+| **`saillet-agent`** | `jamesshuai/saillet-agent:v0.1.1` (or `./bin/saillet-agent`) | **Optional Node Agent**: Runs on target Docker hosts or K3s/Kubernetes nodes over TLS 1.3 mTLS (`SAILLET_AGENT_ADDR`, e.g., `8444` / `9444`) to stream real Linux `/proc` & disk telemetry, report existing cluster bootstrap credentials (`bootstrap-report`), and perform allowlisted Docker container / node operations. |
 
 ### 8.1 Kubernetes Clusters (`/kubernetes`)
 
-Saillet works out of the box with both **K3s** (single-node or multi-node) and **standard Kubernetes (`kubeadm` / managed K8s)** clusters. Below are end-to-end setup, worker-node joining, and Saillet onboarding instructions.
+Saillet provides **Rancher-style one-click Kubernetes cluster & node provisioning** as well as encrypted `kubeconfig` import for **K3s** and **standard Kubernetes (`kubeadm` / managed K8s)** clusters.
 
-#### A. Setting Up a K3s Cluster & Joining Worker Nodes
+#### A. Rancher-Style One-Click Cluster & Node Bootstrap (`POST /api/v1/clusters/{id}/bootstrap-command`)
 
-1. **Initialize the First Control-Plane (Master) Node** (Linux host with firewall allowing TCP `6443` from workers and the Saillet control plane):
-   ```sh
-   curl -sfL https://get.k3s.io | sh -
-   sudo systemctl status k3s --no-pager
-   sudo cat /var/lib/rancher/k3s/server/node-token
-   ```
-   Copy the printed `K10...` token; worker nodes use it to join the cluster.
-2. **Join Additional Worker Nodes** (run on each Linux worker machine, replacing `<MASTER_IP>` and `<NODE_TOKEN>`):
-   ```sh
-   curl -sfL https://get.k3s.io | K3S_URL=https://<MASTER_IP>:6443 K3S_TOKEN=<NODE_TOKEN> sh -
-   ```
-   Back on the master node, verify every node joins cleanly:
-   ```sh
-   sudo k3s kubectl get nodes -o wide
-   ```
-3. **Prepare Kubeconfig & Import into Saillet**:
-   K3s writes `/etc/rancher/k3s/k3s.yaml` with `server: https://127.0.0.1:6443`. Replace `127.0.0.1` with the reachable `<MASTER_IP>` (or load-balancer DNS):
-   ```sh
-   sudo sed "s/127.0.0.1/<MASTER_IP>/g" /etc/rancher/k3s/k3s.yaml > saillet-k3s.kubeconfig
-   ```
-   Paste the contents of `saillet-k3s.kubeconfig` into **Infrastructure -> Kubernetes -> `Import Cluster`**, then click **`Inspect Live`**.
-4. *(Optional)* Enroll **`saillet-agent`** on each K3s node via **Kubernetes -> Node Enrollment** so Saillet displays live host CPU/memory/disk telemetry and supports `cordon` / `drain` / `label` / `taint`.
+Create a cluster in **Infrastructure -> Kubernetes -> `New Cluster`** (or select an existing cluster), choose its **`Bootstrap Method`** (`bootstrap_method`), select a download mirror (**`cn`** for China mirrors or **`official`** for upstream), and generate copy-paste shell commands directly from the console (`POST /api/v1/clusters/{id}/bootstrap-command`):
 
-#### B. Setting Up a Standard Kubernetes Cluster (`kubeadm`) & Joining Worker Nodes
+1. **Plan A — `k3s_native` (K3s Native Binary)**:
+   - **Master Initialization**: Generates a single shell command that installs K3s using the selected `cn` or `official` mirror, installs/enrolls `saillet-agent` over TLS 1.3 mTLS, and reports the cluster `kubeconfig` + Worker `node-token` back to Saillet.
+   - **Worker Node Join**: Once the Master has reported join credentials (`has_join_config: true`), selecting **`Worker`** generates a one-click shell command that installs K3s Agent against `<MASTER_IP>:6443` and enrolls `saillet-agent` on the new node.
+2. **Plan B — `k3s_docker` (Containerized K3s via `rancher/k3s`)**:
+   - **Master & Worker Provisioning**: Runs K3s Server and K3s Agent inside `rancher/k3s` Docker containers (with `cn` / `official` mirror support), requiring **only Docker** on the host without modifying host systemd services—ideal for fast evaluation or multi-node VM/container testbeds.
+3. **Plan C — `kubeadm` (Standard Kubernetes + Flannel CNI)**:
+   - **Master & Worker Provisioning**: Generates single-command `kubeadm init --pod-network-cidr=10.244.0.0/16` + Flannel CNI initialization for control-plane nodes and `kubeadm join` + `saillet-agent` enrollment commands for Worker nodes (with `cn` / `official` mirror selection).
 
-1. **Prepare All Nodes (Control Plane + Workers)**:
-   - Install container runtime (`containerd` configured with `SystemdCgroup = true`), disable swap (`sudo swapoff -a` and remove swap from `/etc/fstab`), enable `br_netfilter` + IPv4 forwarding, and install `kubelet`, `kubeadm`, and `kubectl`.
-   - Ensure TCP `6443` (Kubernetes API) and CNI overlay ports are reachable between nodes, and TCP `6443` is reachable from the Saillet control plane.
-2. **Initialize the Control-Plane Node & Install CNI**:
-   ```sh
-   sudo kubeadm init --pod-network-cidr=10.244.0.0/16 --apiserver-advertise-address=<MASTER_IP>
-   mkdir -p $HOME/.kube
-   sudo cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
-   sudo chown $(id -u):$(id -g) $HOME/.kube/config
+#### B. Existing Cluster Support (`Attach Existing Master` & `Configure Join Credentials`)
 
-   # Install a CNI plugin (example: Flannel; or apply Calico manifest)
-   kubectl apply -f https://github.com/flannel-io/flannel/releases/latest/download/kube-flannel.yml
-   ```
-3. **Join Additional Worker Nodes**:
-   On the control-plane node, print a fresh join command (or re-generate one when tokens expire after 24h):
-   ```sh
-   kubeadm token create --print-join-command
-   ```
-   Run the output command on every worker node:
-   ```sh
-   sudo kubeadm join <MASTER_IP>:6443 --token <TOKEN> --discovery-token-ca-cert-hash sha256:<CA_HASH>
-   ```
-   Verify all nodes become `Ready`:
-   ```sh
-   kubectl get nodes -o wide
-   ```
-4. **Export Inline-Cert Kubeconfig & Import into Saillet**:
-   ```sh
-   kubectl config view --raw --flatten > saillet-k8s.kubeconfig
-   ```
-   Verify `saillet-k8s.kubeconfig` contains inline `*-data` fields (`certificate-authority-data`, `client-certificate-data`, `client-key-data`) rather than `exec` or local file paths, then import it under **Infrastructure -> Kubernetes -> `Import Cluster`** and click **`Inspect Live`**.
-5. *(Optional)* Enroll **`saillet-agent`** on cluster nodes for host telemetry and node maintenance actions (`cordon`, `drain`, `label`, `taint`).
+If you already have a running K3s or `kubeadm` cluster and do **not** want to reinstall it:
 
-#### C. Console Cluster Actions & Security Rules
+1. **`Attach Existing Master` (`saillet-agent bootstrap-report` via mTLS)**:
+   - On an existing cluster record, generate the **`Attach Existing Master`** command (`POST /api/v1/clusters/{id}/bootstrap-command` with `existing_cluster: true`).
+   - Running this command on the existing Master node installs/enrolls `saillet-agent` (if not already present) and executes **`saillet-agent bootstrap-report`** over TLS 1.3 mTLS to inspect the local K3s/kubeadm node, seal its `kubeconfig` and API endpoint into Saillet, and save Worker join credentials (`has_join_config: true`) without reinstalling or restarting workloads.
+2. **`Configure Join Credentials` (`POST /api/v1/clusters/{id}/join-config`)**:
+   - For clusters onboarded via **`Import Cluster`** (`kubeconfig` only), click **`Configure Join Credentials`** to manually enter and encrypt the cluster's Worker join credentials (`method`, `master_url`, `join_token`, `ca_cert_hash`, or `join_command`).
+   - Once saved (`has_join_config: true`), you can generate one-click Worker node join commands via **`bootstrap-command`** (which calls `saillet-agent fetch-join-config` over mTLS) to scale out new Worker nodes on imported clusters.
+
+#### C. Manual Setup Reference (K3s & `kubeadm`)
+
+If you prefer running cluster installation steps manually outside the one-click generator:
+
+1. **K3s (Manual Setup & Import)**:
+   - **Master node** (allow TCP `6443` from workers and the Saillet control plane):
+     ```sh
+     curl -sfL https://get.k3s.io | sh -
+     sudo systemctl status k3s --no-pager
+     sudo cat /var/lib/rancher/k3s/server/node-token
+     ```
+   - **Worker nodes**:
+     ```sh
+     curl -sfL https://get.k3s.io | K3S_URL=https://<MASTER_IP>:6443 K3S_TOKEN=<NODE_TOKEN> sh -
+     sudo k3s kubectl get nodes -o wide
+     ```
+   - **Export `kubeconfig` & import**:
+     ```sh
+     sudo sed "s/127.0.0.1/<MASTER_IP>/g" /etc/rancher/k3s/k3s.yaml > saillet-k3s.kubeconfig
+     ```
+     Paste `saillet-k3s.kubeconfig` into **Infrastructure -> Kubernetes -> `Import Cluster`**, click **`Inspect Live`**, and optionally click **`Configure Join Credentials`** (`POST /api/v1/clusters/{id}/join-config`) so future Workers can join via one-click commands.
+2. **Standard Kubernetes (`kubeadm` — Manual Setup & Import)**:
+   - **Prepare nodes**: Configure `containerd` (`SystemdCgroup = true`), disable swap (`sudo swapoff -a`), enable `br_netfilter` + IPv4 forwarding, install `kubelet`/`kubeadm`/`kubectl`, and open TCP `6443`.
+   - **Initialize control-plane & install Flannel**:
+     ```sh
+     sudo kubeadm init --pod-network-cidr=10.244.0.0/16 --apiserver-advertise-address=<MASTER_IP>
+     mkdir -p $HOME/.kube
+     sudo cp -i /etc/kubernetes/admin.conf $HOME/.kube/config
+     sudo chown $(id -u):$(id -g) $HOME/.kube/config
+     kubectl apply -f https://github.com/flannel-io/flannel/releases/latest/download/kube-flannel.yml
+     ```
+   - **Join workers & verify**:
+     ```sh
+     kubeadm token create --print-join-command
+     # On each worker node:
+     sudo kubeadm join <MASTER_IP>:6443 --token <TOKEN> --discovery-token-ca-cert-hash sha256:<CA_HASH>
+     kubectl get nodes -o wide
+     ```
+   - **Export inline-cert `kubeconfig` & import**:
+     ```sh
+     kubectl config view --raw --flatten > saillet-k8s.kubeconfig
+     ```
+     Import under **Infrastructure -> Kubernetes -> `Import Cluster`** and click **`Inspect Live`**.
+
+#### D. Console Cluster Actions & Security Rules
 
 1. **`Import Cluster`** (`Encrypted Import Kubernetes Cluster`):
    - Enter `Cluster Name`, optional `API Endpoint` (`https://...`), and paste `Kubeconfig (YAML)` (max **128 KiB**).
    - For control-plane security, Saillet strictly **rejects** kubeconfigs containing **`exec`**, **`auth-provider`**, **`cmd-path`**, **`cmd-args`**, **`client-certificate`**, **`client-key`**, **`certificate-authority`**, **`tokenfile`**, or **`token-file`** (embed inline base64 `*-data` fields instead) and forbids loopback/link-local/metadata endpoints.
-   - Kubeconfig credentials are encrypted at rest via `SAILLET_MASTER_KEY_FILE` (`cluster:kubeconfig`) and never returned in plaintext.
+   - Kubeconfig credentials and Worker join credentials (`POST /api/v1/clusters/{id}/join-config`) are encrypted at rest via `SAILLET_MASTER_KEY_FILE` and never returned in plaintext after submission.
 2. **`New Managed Cluster`**:
-   - Register a managed cluster (`K3s (k3s)`, `Upstream Kubernetes (upstream)`, or `Other / Custom (other)`) with topology (`single`, `multi`, `ha`) and advance its **8-stage provisioning state machine** via **`Advance Stage`**:
+   - Register a managed cluster (`K3s (k3s)`, `Upstream Kubernetes (upstream)`, or `Other / Custom (other)`) with topology (`single`, `multi`, `ha`) and bootstrap method (`k3s_native`, `k3s_docker`, `kubeadm`), and advance its **8-stage provisioning state machine** via **`Advance Stage`**:
      `planned` → `preflight` → `downloading` → `verifying` → `installing` → `joining` → `validating` → `succeeded`.
-   - *(Note: `install-stage` tracks and orchestrates the control-plane provisioning state machine and node commands rather than unattended bare-metal OS/kubeadm installation.)*
 3. **Live Inspection & Preflight**:
    - **`Inspect Live`**: Connects to the cluster HTTPS API using the decrypted kubeconfig to display live Reachable status, Kubernetes `server_version`, Nodes table (Ready, Roles, Kubelet version, Internal IP, OS Image), and Namespaces list.
    - **`Run Preflight`**: Verifies target prerequisites and records preflight results.
@@ -715,17 +718,17 @@ Saillet works out of the box with both **K3s** (single-node or multi-node) and *
      5. Runs `saillet-agent enroll --config /etc/saillet-agent/agent.json --token '<sab_...>'`.
      6. Installs and starts `/etc/systemd/system/saillet-agent.service` running `saillet-agent serve --config /etc/saillet-agent/agent.json`.
    - **Running `saillet-agent` via Docker container (alternative to systemd binary)**:
-     If you prefer running the published image (`jamesshuai/saillet-agent:v0.1.0` or `ghcr.io/james-shuai/saillet-agent:v0.1.0`), mount `/etc/saillet-agent` (mode `0600` files owned by root with zero symlinks), `/var/lib/saillet-agent`, and `/var/run/docker.sock`:
+     If you prefer running the published image (`jamesshuai/saillet-agent:v0.1.1` or `ghcr.io/james-shuai/saillet-agent:v0.1.1`), mount `/etc/saillet-agent` (mode `0600` files owned by root with zero symlinks), `/var/lib/saillet-agent`, and `/var/run/docker.sock`:
      ```sh
      # 1. One-time enrollment
      docker run --rm -v /etc/saillet-agent:/etc/saillet-agent -v /var/lib/saillet-agent:/var/lib/saillet-agent \
-       jamesshuai/saillet-agent:v0.1.0 enroll --config /etc/saillet-agent/agent.json --token '<sab_...>'
+       jamesshuai/saillet-agent:v0.1.1 enroll --config /etc/saillet-agent/agent.json --token '<sab_...>'
 
      # 2. Long-running agent daemon
      docker run -d --name saillet-agent --restart unless-stopped \
        -v /etc/saillet-agent:/etc/saillet-agent -v /var/lib/saillet-agent:/var/lib/saillet-agent \
        -v /var/run/docker.sock:/var/run/docker.sock \
-       jamesshuai/saillet-agent:v0.1.0 serve --config /etc/saillet-agent/agent.json
+       jamesshuai/saillet-agent:v0.1.1 serve --config /etc/saillet-agent/agent.json
      ```
 3. **Container Ownership & Port Governance**:
    - **`+ Register Container`**: Registers logical container ownership (`Target Node`, `Team`, `Container Name`, optional `Environment ID`).
@@ -764,6 +767,8 @@ Must be a regular file (no symlinks on any path segment), owned by the service U
 | `renew` | `--config FILE [--timeout 30s]` | Explicitly performs same-key mTLS renewal + two-step `/agent/v1/confirm` handshake (server requires >= 12h elapsed on 24h cert). |
 | `poll-once` | `--config FILE [--timeout 30s]` | Polls `/agent/v1/commands`, validates monotonic per-environment `MaxGenerationByEnv`, executes allowlisted actions, records in `journal.json`, and reports results. |
 | `report-metrics` | `--config FILE [--timeout 30s]` | Samples Linux `/proc/stat`, `/proc/meminfo`, `statfs`, and managed Docker container count; buffers up to `1,000` samples (`24h`) in `flock`-protected `journal.json` and flushes batches of 100. |
+| `bootstrap-report` | `--config FILE --method MODE [--api-endpoint URL] [--kubeconfig-file PATH] [--join-token TOKEN] [--ca-cert-hash HASH] [--join-command CMD] [--k8s-version VER] [--cni CNI] [--timeout 30s]` | Reports an existing K3s/kubeadm Master's API endpoint, inline `kubeconfig`, and Worker join credentials to the control plane over mTLS (`Attach Existing Master`) without reinstalling the cluster. |
+| `fetch-join-config` | `--config FILE --field (master_url\|join_token\|ca_cert_hash\|join_command) [--timeout 30s]` | Fetches encrypted cluster Worker join fields over mTLS during one-click Worker node onboarding (`bootstrap-command`). |
 | `serve` | `--config FILE [--interval 10s] [--timeout 25s]` | Long-running daemon executing certificate auto-renewal, `report-metrics`, and `poll-once` every `--interval` until `SIGINT`/`SIGTERM`. |
 | `status` | `--config FILE` | Offline check printing `node_id`, `cert_expires_at`, `last_sequence`, `buffered_metrics`, and `max_generation_by_env`. |
 | `version` | *(none)* | Prints `saillet-agent` version info. |
@@ -784,12 +789,12 @@ Under **`Settings -> Runners`** (`system_admin` only), manage project-scoped bui
 1. **`New Runner Pool`**: Specify `Pool Name`, `Target Architecture` (`amd64` or `arm64`), `Concurrency Slots` (`1–8`), and total capacity (strict minimum of **4 vCPU**, **8 GiB memory**, and **40 GiB scratch disk** per slot).
 2. **`Issue Enroll Token`**: Registers a named Runner identity (`optional pre-registered sha256:... key fingerprint`), minting a 15-minute bootstrap token and displaying an OpenSSL ECDSA P-256 CSR + `0600` `/etc/saillet-runner/runner.json` setup snippet (`POST https://<host>:8445/runner/v1/enroll`).
 3. **`Recovery Token`** / **`Revoke`** / **`Revoke Pool`**: Rebind expired runners (`Recovery Token`) or permanently invalidate runners/pools (`Revoke`).
-4. **Containerized Runner Image**: You can run either the `saillet-runner` binary or the published multi-arch container image (`jamesshuai/saillet-runner:v0.1.0` / `ghcr.io/james-shuai/saillet-runner:v0.1.0`), mounting `/etc/saillet-runner` (`0600` config & TLS files) separately from `/var/lib/saillet-runner` (`work_dir`):
+4. **Containerized Runner Image**: You can run either the `saillet-runner` binary or the published multi-arch container image (`jamesshuai/saillet-runner:v0.1.1` / `ghcr.io/james-shuai/saillet-runner:v0.1.1`), mounting `/etc/saillet-runner` (`0600` config & TLS files) separately from `/var/lib/saillet-runner` (`work_dir`):
    ```sh
    docker run --rm \
      -v /etc/saillet-runner:/etc/saillet-runner:ro \
      -v /var/lib/saillet-runner:/var/lib/saillet-runner \
-     jamesshuai/saillet-runner:v0.1.0 check --config /etc/saillet-runner/runner.json
+     jamesshuai/saillet-runner:v0.1.1 check --config /etc/saillet-runner/runner.json
    ```
 
 #### `saillet-runner` `0600` Config Rules & CLI Subcommands
@@ -897,8 +902,8 @@ Follow this verified path to go from a fresh Saillet instance to a running Kuber
        --output type=image,name=127.0.0.1:8688/order-center/order-api:v1.0.0,push=true,oci-mediatypes=true
      ```
    - *(Optional)* Under **`Registry -> Security Scans & PDF`**, click **`Run Manual Scan`** on `v1.0.0` (`auto` or `offline_builtin`), inspect CVE findings, and click **`PDF (EN)`** to download the audit PDF report.
-5. **Import a K3s / Kubernetes Cluster & Inspect Live**:
-   - Navigate to **`Kubernetes`** (`/kubernetes`) → **`Import Cluster`**, enter Cluster Name `k3s-prod`, paste your K3s `kubeconfig` YAML (using inline `*-data` base64 certificates, no `exec`/`auth-provider`), and submit.
+5. **Provision or Import a K3s / Kubernetes Cluster & Inspect Live**:
+   - Navigate to **`Kubernetes`** (`/kubernetes`) and either provision a cluster using Rancher-style one-click bootstrap (**`New Cluster`** -> `k3s_native`, `k3s_docker`, or `kubeadm` with `cn`/`official` mirrors, or **`Attach Existing Master`** via `saillet-agent bootstrap-report`), or click **`Import Cluster`**, enter Cluster Name `k3s-prod`, paste your K3s `kubeconfig` YAML (inline `*-data` base64 certificates, no `exec`/`auth-provider`), and optionally click **`Configure Join Credentials`** (`POST /api/v1/clusters/{id}/join-config`) to enable one-click Worker scaling.
    - Select `k3s-prod` and click **`Inspect Live`** to confirm `Reachable`, Kubernetes server version, Ready nodes, and namespaces.
 6. **Create Application, Environment (`NodePort`) & Deploy Release**:
    - Navigate to **`Releases`** (`/applications`) → **`New App`**: Name `Order API`, Slug `order-api`, Default OCI Repository `order-center/order-api`, Default Tag `v1.0.0`. Leave **`Create Initial Deployment Environment`** enabled with Env Name `prod`, Target `Kubernetes`, Cluster `k3s-prod`, Namespace `default`.

@@ -43,13 +43,14 @@ var (
 
 // CreateClusterInput defines parameters for registering a managed cluster.
 type CreateClusterInput struct {
-	ProjectID    string `json:"project_id"`
-	Name         string `json:"name"`
-	RuntimeKind  string `json:"runtime_kind"`
-	Distribution string `json:"distribution"`
-	Topology     string `json:"topology"`
-	APIEndpoint  string `json:"api_endpoint"`
-	CreatedBy    string `json:"created_by"`
+	ProjectID       string `json:"project_id"`
+	Name            string `json:"name"`
+	RuntimeKind     string `json:"runtime_kind"`
+	Distribution    string `json:"distribution"`
+	Topology        string `json:"topology"`
+	APIEndpoint     string `json:"api_endpoint"`
+	BootstrapMethod string `json:"bootstrap_method"`
+	CreatedBy       string `json:"created_by"`
 }
 
 // ImportClusterInput defines parameters for importing an existing cluster with optional kubeconfig.
@@ -313,6 +314,13 @@ func CreateManagedCluster(tx *gorm.DB, in CreateClusterInput) (*domain.Cluster, 
 	if in.Topology != "single" && in.Topology != "ha" && in.Topology != "multi" {
 		return nil, clusterError("VALIDATION_FAILED", "集群拓扑必须为 single、ha 或 multi")
 	}
+	bootstrapMethod, err := ValidateBootstrapMethod(in.BootstrapMethod, true)
+	if err != nil {
+		return nil, err
+	}
+	if in.RuntimeKind == "docker" && bootstrapMethod != "" {
+		return nil, clusterError("VALIDATION_FAILED", "仅 Kubernetes 集群支持引导安装方式")
+	}
 	if err := validateClusterProjectAndCreator(tx, in.ProjectID, in.CreatedBy); err != nil {
 		return nil, err
 	}
@@ -344,6 +352,7 @@ func CreateManagedCluster(tx *gorm.DB, in CreateClusterInput) (*domain.Cluster, 
 		ProvisioningMode: "managed",
 		Topology:         in.Topology,
 		APIEndpoint:      endpoint,
+		BootstrapMethod:  bootstrapMethod,
 		Status:           "planned",
 		InstallStage:     "planned",
 		Revision:         1,

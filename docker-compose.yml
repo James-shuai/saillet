@@ -2,13 +2,13 @@
 # Usage:
 #   docker compose up -d
 #   docker compose logs saillet   # check generated one-time admin password on first boot
-#   Open http://localhost:8688 (or http://localhost:8688/demo for zero-login preview)
+#   Open http://localhost:8688 and sign in directly to the live console
 
 services:
   saillet:
     # Default: Docker Hub (linux/amd64, linux/arm64)
-    # GHCR mirror: SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.0
-    image: ${SAILLET_IMAGE:-jamesshuai/saillet:v0.1.0}
+    # GHCR mirror: SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.1
+    image: ${SAILLET_IMAGE:-jamesshuai/saillet:v0.1.1}
     container_name: saillet
     restart: unless-stopped
     security_opt:

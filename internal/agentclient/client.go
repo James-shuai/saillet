@@ -107,6 +107,38 @@ type MetricsAck struct {
 	ReceivedAt time.Time `json:"received_at"`
 }
 
+// BootstrapReportRequest uploads control-plane kubeconfig and join credentials over mTLS.
+type BootstrapReportRequest struct {
+	APIEndpoint     string `json:"api_endpoint"`
+	Kubeconfig      string `json:"kubeconfig"`
+	BootstrapMethod string `json:"bootstrap_method"`
+	JoinToken       string `json:"join_token,omitempty"`
+	CACertHash      string `json:"ca_cert_hash,omitempty"`
+	JoinCommand     string `json:"join_command,omitempty"`
+	K8sVersion      string `json:"k8s_version,omitempty"`
+	CNI             string `json:"cni,omitempty"`
+}
+
+// BootstrapReportResponse summarizes the cluster state updated by a bootstrap report.
+type BootstrapReportResponse struct {
+	ClusterID     string `json:"cluster_id"`
+	Status        string `json:"status"`
+	InstallStage  string `json:"install_stage"`
+	HasJoinConfig bool   `json:"has_join_config"`
+}
+
+// ClusterJoinConfigResponse contains decrypted worker join credentials fetched over mTLS.
+type ClusterJoinConfigResponse struct {
+	ClusterID       string `json:"cluster_id"`
+	Distribution    string `json:"distribution"`
+	BootstrapMethod string `json:"bootstrap_method"`
+	APIEndpoint     string `json:"api_endpoint"`
+	MasterURL       string `json:"master_url"`
+	JoinToken       string `json:"join_token"`
+	CACertHash      string `json:"ca_cert_hash"`
+	JoinCommand     string `json:"join_command"`
+}
+
 // BootstrapClient performs unauthenticated-mTLS TLS 1.3 calls (Enroll / Recover)
 // using token authentication and ServerCA pinning.
 type BootstrapClient struct {
@@ -382,7 +414,7 @@ func protocolError(ctx context.Context, response *http.Response) error {
 	_ = json.Unmarshal(raw, &body)
 	code := body.Error.Code
 	switch code {
-	case "MTLS_REQUIRED", "CERTIFICATE_INVALID", "INVALID_CREDENTIAL", "NOT_FOUND", "OPERATION_CONFLICT", "VALIDATION_FAILED", "INVALID_STATE", "RENEWAL_NOT_DUE", "PKI_UNAVAILABLE", "REVISION_CONFLICT":
+	case "MTLS_REQUIRED", "CERTIFICATE_INVALID", "INVALID_CREDENTIAL", "FORBIDDEN", "NOT_FOUND", "OPERATION_CONFLICT", "VALIDATION_FAILED", "INVALID_STATE", "RENEWAL_NOT_DUE", "PKI_UNAVAILABLE", "SECRET_VAULT_UNAVAILABLE", "REVISION_CONFLICT":
 	default:
 		code = "PROTOCOL_ERROR"
 	}
@@ -546,4 +578,34 @@ func (c *Client) ReportMetrics(ctx context.Context, samples []MetricSample) (*Me
 		return nil, err
 	}
 	return &ack, nil
+}
+
+// ReportBootstrap uploads control-plane kubeconfig and join metadata for a cluster over mTLS.
+func (c *Client) ReportBootstrap(ctx context.Context, clusterID string, req BootstrapReportRequest) (*BootstrapReportResponse, error) {
+	if err := c.ensureValidCert(); err != nil {
+		return nil, err
+	}
+	if !validID(clusterID) {
+		return nil, failure("INVALID_REQUEST", false)
+	}
+	var resp BootstrapReportResponse
+	if err := doJSON(ctx, c.http, c.origin, http.MethodPost, "/agent/v1/clusters/"+clusterID+"/bootstrap-report", req, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+// FetchJoinConfig retrieves encrypted cluster join credentials over mTLS for worker onboarding.
+func (c *Client) FetchJoinConfig(ctx context.Context, clusterID string) (*ClusterJoinConfigResponse, error) {
+	if err := c.ensureValidCert(); err != nil {
+		return nil, err
+	}
+	if !validID(clusterID) {
+		return nil, failure("INVALID_REQUEST", false)
+	}
+	var resp ClusterJoinConfigResponse
+	if err := doJSON(ctx, c.http, c.origin, http.MethodGet, "/agent/v1/clusters/"+clusterID+"/join-config", nil, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
 }

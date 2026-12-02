@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Saillet Foundation API",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Implemented foundation routes only. The full v2 feature contract is still being developed. UTC timestamps; UUID IDs; no Secret or password hash fields in normal responses. Collection default page size 100. Session cookies are Secure on HTTPS and HttpOnly; CSRF cookie is readable by the app. Includes single-project PAT lifecycle, read-only tree/blob/history/diff, and private native Git Smart HTTP. SSH, public/internal visibility, configurable protection and MR approval remain unimplemented. External Git credentials use write-only HTTP tokens encrypted with a separately initialized versioned master key. Includes project-scoped administrator-registered HTTPS endpoints and bounded GitHub/GitLab repository/ref/commit readers; generic Git is limited to the configured HTTPS Smart HTTP v0/v1 SHA-1 repository. Gitee and Codeup remote adapters, external clone/pack transfer, webhook/status integration, SSH and pipeline/deployment execution are not implemented. Provider credentials are separate from Saillet PATs. Includes project-scoped immutable checkout/build DAG versions, fixed internal Git commit queueing, persisted manual Inbox/Outbox intent, pending cancellation and fixed-input retry. Queuing and administrator-managed dedicated Runner identities are supported. Optional trusted-TLS enrollment and mTLS identity/renewal/confirmation use a separate transitional HTTPS JSON listener. Runner gRPC, build execution and build result submission remain unimplemented. Independently enabled checkout confirmation records verified source data without granting build execution."
   },
   "servers": [
@@ -20489,7 +20489,37 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GenericObject"
+                "type": "object",
+                "additionalProperties": true,
+                "properties": {
+                  "project_id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "runtime_kind": {
+                    "type": "string"
+                  },
+                  "distribution": {
+                    "type": "string"
+                  },
+                  "topology": {
+                    "type": "string"
+                  },
+                  "api_endpoint": {
+                    "type": "string"
+                  },
+                  "bootstrap_method": {
+                    "type": "string",
+                    "enum": [
+                      "k3s_native",
+                      "k3s_docker",
+                      "kubeadm",
+                      ""
+                    ]
+                  }
+                }
               }
             }
           }
@@ -20513,7 +20543,31 @@
                   ],
                   "properties": {
                     "data": {
-                      "$ref": "#/components/schemas/GenericObject"
+                      "type": "object",
+                      "additionalProperties": true,
+                      "properties": {
+                        "cluster": {
+                          "$ref": "#/components/schemas/Cluster"
+                        },
+                        "capabilities": {
+                          "$ref": "#/components/schemas/GenericObject"
+                        },
+                        "has_kubeconfig": {
+                          "type": "boolean"
+                        },
+                        "has_join_config": {
+                          "type": "boolean"
+                        },
+                        "bootstrap_method": {
+                          "type": "string",
+                          "enum": [
+                            "k3s_native",
+                            "k3s_docker",
+                            "kubeadm",
+                            ""
+                          ]
+                        }
+                      }
                     },
                     "request_id": {
                       "type": "string"
@@ -20830,6 +20884,402 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/GenericObject"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/clusters/{id}/bootstrap-command": {
+      "post": {
+        "operationId": "createClusterBootstrapCommand",
+        "summary": "Generate Rancher-style one-click Kubernetes Master/Worker bootstrap or attach command",
+        "description": "Generates a one-click shell bootstrap script for k3s_native, k3s_docker, or kubeadm with cn/official mirror selection, covering new Master initialization, Worker node join, and attaching an existing Master without reinstalling (existing_cluster=true -> saillet-agent bootstrap-report via mTLS).",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "request_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "properties": {
+                        "cluster_id": {
+                          "type": "string"
+                        },
+                        "node": {
+                          "$ref": "#/components/schemas/ClusterNode"
+                        },
+                        "enrollment": {
+                          "$ref": "#/components/schemas/GenericObject"
+                        },
+                        "bootstrap_token": {
+                          "type": "string",
+                          "description": "One-time 15-minute Node Agent enrollment token (shown on initial creation only)"
+                        },
+                        "expires_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "control_plane",
+                            "worker"
+                          ]
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "k3s_native",
+                            "k3s_docker",
+                            "kubeadm"
+                          ]
+                        },
+                        "mirror": {
+                          "type": "string",
+                          "enum": [
+                            "cn",
+                            "official"
+                          ]
+                        },
+                        "existing_cluster": {
+                          "type": "boolean"
+                        },
+                        "has_join_config": {
+                          "type": "boolean"
+                        },
+                        "agent_endpoint": {
+                          "type": "string"
+                        },
+                        "command": {
+                          "type": "string"
+                        },
+                        "notes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or invisible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision or state conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "control_plane",
+                      "worker"
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "k3s_native",
+                      "k3s_docker",
+                      "kubeadm"
+                    ],
+                    "description": "Bootstrap plan: k3s_native, k3s_docker, or kubeadm"
+                  },
+                  "mirror": {
+                    "type": "string",
+                    "enum": [
+                      "cn",
+                      "official"
+                    ]
+                  },
+                  "node_name": {
+                    "type": "string"
+                  },
+                  "architecture": {
+                    "type": "string",
+                    "enum": [
+                      "amd64",
+                      "arm64"
+                    ]
+                  },
+                  "existing_cluster": {
+                    "type": "boolean",
+                    "description": "When true for control_plane, generates an Attach Existing Master script running saillet-agent bootstrap-report over mTLS without reinstalling"
+                  },
+                  "pod_cidr": {
+                    "type": "string"
+                  },
+                  "k3s_image": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/clusters/{id}/join-config": {
+      "post": {
+        "operationId": "saveClusterJoinConfig",
+        "summary": "Configure encrypted worker join credentials on an existing or imported cluster",
+        "description": "Manually stores or updates encrypted worker join credentials (master_url, join_token, ca_cert_hash, or join_command) on an imported or existing cluster so new Worker nodes can join with one-click commands.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "request_id"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "cluster_id",
+                        "bootstrap_method",
+                        "has_join_config",
+                        "master_url"
+                      ],
+                      "properties": {
+                        "cluster_id": {
+                          "type": "string"
+                        },
+                        "bootstrap_method": {
+                          "type": "string",
+                          "enum": [
+                            "k3s_native",
+                            "k3s_docker",
+                            "kubeadm"
+                          ]
+                        },
+                        "has_join_config": {
+                          "type": "boolean"
+                        },
+                        "master_url": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found or invisible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision or state conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependency unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "k3s_native",
+                      "k3s_docker",
+                      "kubeadm"
+                    ]
+                  },
+                  "master_url": {
+                    "type": "string"
+                  },
+                  "join_token": {
+                    "type": "string"
+                  },
+                  "ca_cert_hash": {
+                    "type": "string"
+                  },
+                  "join_command": {
+                    "type": "string"
+                  }
+                }
               }
             }
           }
@@ -27469,11 +27919,40 @@
           "distribution": {
             "type": "string"
           },
+          "provisioning_mode": {
+            "type": "string"
+          },
           "topology": {
+            "type": "string"
+          },
+          "api_endpoint": {
             "type": "string"
           },
           "status": {
             "type": "string"
+          },
+          "install_stage": {
+            "type": "string"
+          },
+          "bootstrap_method": {
+            "type": "string",
+            "enum": [
+              "k3s_native",
+              "k3s_docker",
+              "kubeadm",
+              ""
+            ],
+            "description": "Rancher-style cluster provisioning method (k3s_native, k3s_docker, kubeadm)"
+          },
+          "has_join_config": {
+            "type": "boolean",
+            "description": "True when encrypted worker join credentials are stored on the cluster"
+          },
+          "has_kubeconfig": {
+            "type": "boolean"
+          },
+          "revision": {
+            "type": "integer"
           }
         }
       },

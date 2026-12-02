@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
 
 // Cluster represents a managed or imported Docker/Kubernetes runtime cluster.
 type Cluster struct {
@@ -12,9 +16,14 @@ type Cluster struct {
 	ProvisioningMode     string    `json:"provisioning_mode" gorm:"column:provisioning_mode"`
 	Topology             string    `json:"topology" gorm:"column:topology"`
 	APIEndpoint          string    `json:"api_endpoint" gorm:"column:api_endpoint"`
+	BootstrapMethod      string    `json:"bootstrap_method" gorm:"column:bootstrap_method"`
+	HasJoinConfig        bool      `json:"has_join_config" gorm:"-"`
 	KubeconfigKeyVersion string    `json:"-" gorm:"column:kubeconfig_key_version"`
 	KubeconfigNonce      []byte    `json:"-" gorm:"column:kubeconfig_nonce"`
 	KubeconfigCiphertext []byte    `json:"-" gorm:"column:kubeconfig_ciphertext"`
+	JoinKeyVersion       string    `json:"-" gorm:"column:join_key_version"`
+	JoinNonce            []byte    `json:"-" gorm:"column:join_nonce"`
+	JoinCiphertext       []byte    `json:"-" gorm:"column:join_ciphertext"`
 	Status               string    `json:"status" gorm:"column:status"`
 	InstallStage         string    `json:"install_stage" gorm:"column:install_stage"`
 	Revision             int64     `json:"revision" gorm:"column:revision"`
@@ -24,6 +33,21 @@ type Cluster struct {
 }
 
 func (Cluster) TableName() string { return "clusters" }
+
+// AfterFind populates computed presentation flags from persisted encrypted join metadata.
+func (c *Cluster) AfterFind(_ *gorm.DB) error {
+	c.HasJoinConfig = len(c.JoinCiphertext) > 0
+	return nil
+}
+
+// ClusterJoinConfig stores encrypted join metadata used by worker nodes joining a Kubernetes cluster.
+type ClusterJoinConfig struct {
+	Method      string `json:"method"`
+	MasterURL   string `json:"master_url"`
+	JoinToken   string `json:"join_token"`
+	CACertHash  string `json:"ca_cert_hash"`
+	JoinCommand string `json:"join_command"`
+}
 
 // ClusterCapability records detected capabilities for a Kubernetes/Docker cluster.
 type ClusterCapability struct {
