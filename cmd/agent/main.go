@@ -29,6 +29,7 @@ import (
 	"saillet/internal/agentclient"
 	"saillet/internal/agentdocker"
 	"saillet/internal/agentpki"
+	"saillet/internal/buildinfo"
 )
 
 type fileConfig struct {
@@ -579,7 +580,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if args[0] == "version" {
-		_, err := fmt.Fprintln(out, "saillet-agent development (TLS 1.3 mTLS)")
+		_, err := fmt.Fprintln(out, buildinfo.Summary("saillet-agent"))
 		return err
 	}
 

@@ -1,4 +1,9 @@
 SHELL := /bin/sh
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo v0.1.0)
+COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
+BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+LDFLAGS := -s -w -X saillet/internal/buildinfo.Version=$(VERSION) -X saillet/internal/buildinfo.Commit=$(COMMIT) -X saillet/internal/buildinfo.BuildDate=$(BUILD_DATE)
+
 .PHONY: agent runner setup deps web build run dev migrate init-admin test check clean integration init-master-key init-runner-ca init-agent-ca
 setup: deps web migrate
 deps:
@@ -9,13 +14,13 @@ web:
 	sh scripts/project-env.sh python3 scripts/embed-web.py
 build: web
 	mkdir -p bin
-	sh scripts/project-env.sh go build -trimpath -o bin/saillet ./cmd/server
+	sh scripts/project-env.sh go build -trimpath -ldflags "$(LDFLAGS)" -o bin/saillet ./cmd/server
 runner:
 	mkdir -p bin
-	sh scripts/project-env.sh go build -trimpath -o bin/saillet-runner ./cmd/runner
+	sh scripts/project-env.sh go build -trimpath -ldflags "$(LDFLAGS)" -o bin/saillet-runner ./cmd/runner
 agent:
 	mkdir -p bin
-	sh scripts/project-env.sh go build -trimpath -o bin/saillet-agent ./cmd/agent
+	sh scripts/project-env.sh go build -trimpath -ldflags "$(LDFLAGS)" -o bin/saillet-agent ./cmd/agent
 run:
 	sh scripts/project-env.sh go run ./cmd/server serve
 dev:

@@ -1,0 +1,34 @@
+# Saillet quick-start Docker Compose (single-container SQLite WAL evaluation).
+# Usage:
+#   docker compose up -d
+#   docker compose logs saillet   # check generated one-time admin password on first boot
+#   Open http://localhost:8080 (or http://localhost:8080/demo for zero-login preview)
+
+services:
+  saillet:
+    image: ghcr.io/james-shuai/saillet:${SAILLET_VERSION:-v0.1.0}
+    container_name: saillet
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      SAILLET_ADDR: 0.0.0.0:8080
+      SAILLET_PUBLIC_URL: ${SAILLET_PUBLIC_URL:-http://localhost:8080}
+      SAILLET_DATA_DIR: /var/lib/saillet
+      SAILLET_GIT_SSH_ADDR: :2222
+      SAILLET_AUTO_INIT: "1"
+      SAILLET_ADMIN_USERNAME: ${SAILLET_ADMIN_USERNAME:-admin}
+      SAILLET_ADMIN_PASSWORD: ${SAILLET_ADMIN_PASSWORD:-}
+    ports:
+      - "${SAILLET_HTTP_PORT:-8080}:8080"
+      - "${SAILLET_SSH_PORT:-2222}:2222"
+    volumes:
+      - saillet_data:/var/lib/saillet
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  saillet_data:

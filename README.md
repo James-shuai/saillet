@@ -163,6 +163,19 @@ Saillet is engineered with strict honesty about what is implemented vs. external
 
 ## Quick Start
 
+### Docker Compose (GHCR — Recommended for Quick Trial)
+
+Pull and launch the prebuilt multi-arch image (`ghcr.io/james-shuai/saillet:v0.1.0`) with [`docker-compose.yml`](./docker-compose.yml) (embedded SQLite WAL + automatic first-boot initialization):
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/James-shuai/saillet/v0.1.0/docker-compose.yml
+docker compose up -d
+docker compose logs saillet   # check the generated one-time admin password on first boot
+```
+
+- Open `http://localhost:8080` and sign in with `admin` and the one-time password printed in the logs (or visit `http://localhost:8080/demo` for a zero-login UI preview).
+- For multi-host production deployments with PostgreSQL 16 and Zot, see [`deploy/compose.yaml`](./deploy/compose.yaml).
+
 ### Option A: Local Evaluation (Single Binary + Embedded SQLite + `/demo`)
 
 **Prerequisites**: Go `1.27+`, Node.js `24 LTS`, native `git`, and a C compiler (required by `go-sqlite3` CGO; PostgreSQL mode requires no CGO).

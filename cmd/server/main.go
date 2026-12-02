@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"saillet/internal/agentpki"
 	"saillet/internal/application"
+	"saillet/internal/buildinfo"
 	"saillet/internal/domain"
 	"saillet/internal/infrastructure"
 	"saillet/internal/runnerpki"
@@ -33,6 +34,10 @@ func main() {
 			fmt.Fprintln(os.Stderr, e)
 			os.Exit(1)
 		}
+		return
+	}
+	if len(os.Args) > 1 && (os.Args[1] == "version" || os.Args[1] == "--version" || os.Args[1] == "-v") {
+		fmt.Println(buildinfo.Summary("saillet"))
 		return
 	}
 	if e := run(); e != nil {
@@ -215,7 +220,7 @@ func run() error {
 			return fmt.Errorf("database not initialized; run: go run ./cmd/server migrate")
 		}
 	default:
-		return fmt.Errorf("usage: saillet [serve|migrate|init-admin|init-master-key|init-runner-ca|init-agent-ca|init-ssh-host-key|backup|verify-backup|reencrypt-secrets]")
+		return fmt.Errorf("usage: saillet [serve|migrate|init-admin|init-master-key|init-runner-ca|init-agent-ca|init-ssh-host-key|backup|verify-backup|reencrypt-secrets|version]")
 	}
 	// Wait for inherited native Git writer locks before admitting new pushes.
 	// An interrupted push remains unknown; never blindly replay ref updates.

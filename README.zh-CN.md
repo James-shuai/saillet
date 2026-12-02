@@ -162,6 +162,19 @@ Saillet 严格区分“已完成编码与沙箱测试的能力”与“尚待外
 
 ## 快速开始
 
+### Docker Compose（GHCR 一键启动，推荐体验）
+
+使用根目录 [`docker-compose.yml`](./docker-compose.yml) 直接拉取并启动多架构镜像（`ghcr.io/james-shuai/saillet:v0.1.0`，内置 SQLite WAL 与首次启动自动初始化）：
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/James-shuai/saillet/v0.1.0/docker-compose.yml
+docker compose up -d
+docker compose logs saillet   # 查看首次启动自动生成的一次性管理员密码
+```
+
+- 浏览器访问 `http://localhost:8080`，使用 `admin` 与日志中打印的一次性密码登录（或直接访问 `http://localhost:8080/demo` 免登录体验界面预览）。
+- 如需对接 PostgreSQL 16 与 Zot OCI 仓库的生产多主机部署，请参考 [`deploy/compose.yaml`](./deploy/compose.yaml)。
+
 ### 方案 A：本机体验（单二进制 + 内嵌 SQLite + `/demo`）
 
 **环境要求**：Go `1.27+`、Node.js `24 LTS`、原生 `git`、C 编译器（`go-sqlite3` 需要 CGO；使用 PostgreSQL 驱动无需 CGO）。

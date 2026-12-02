@@ -1,0 +1,231 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and publish (e.g. v0.1.0)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  binaries:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve Release Metadata
+        id: meta
+        run: |
+          TAG="${{ inputs.tag }}"
+          if [ -z "${TAG}" ]; then
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+              TAG="${GITHUB_REF_NAME}"
+            else
+              TAG="$(git describe --tags --abbrev=0 2>/dev/null || echo 'v0.1.0')"
+            fi
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "commit=${GITHUB_SHA::7}" >> "${GITHUB_OUTPUT}"
+          echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "${GITHUB_OUTPUT}"
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install Cross-Compilation Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+
+      - name: Build & Embed Frontend
+        run: |
+          npm --prefix web ci --ignore-scripts
+          npm --prefix web run build
+          python3 scripts/embed-web.py
+
+      - name: Build Cross-Platform Binaries
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          COMMIT="${{ steps.meta.outputs.commit }}"
+          BUILD_DATE="${{ steps.meta.outputs.build_date }}"
+          LDFLAGS="-s -w -X saillet/internal/buildinfo.Version=${TAG} -X saillet/internal/buildinfo.Commit=${COMMIT} -X saillet/internal/buildinfo.BuildDate=${BUILD_DATE}"
+          mkdir -p dist
+
+          build_tar() {
+            local bin_name="$1"
+            local pkg="$2"
+            local goos="$3"
+            local goarch="$4"
+            local cgo="$5"
+            local cc="$6"
+            local stage="dist/stage-${bin_name}-${goos}-${goarch}"
+            mkdir -p "${stage}"
+            if [ -n "${cc}" ]; then
+              CGO_ENABLED="${cgo}" GOOS="${goos}" GOARCH="${goarch}" CC="${cc}" \
+                go build -trimpath -ldflags "${LDFLAGS}" -o "${stage}/${bin_name}" "${pkg}"
+            else
+              CGO_ENABLED="${cgo}" GOOS="${goos}" GOARCH="${goarch}" \
+                go build -trimpath -ldflags "${LDFLAGS}" -o "${stage}/${bin_name}" "${pkg}"
+            fi
+            tar -C "${stage}" -czf "dist/${bin_name}-${TAG}-${goos}-${goarch}.tar.gz" "${bin_name}"
+            rm -rf "${stage}"
+          }
+
+          # saillet control plane requires CGO on Linux for embedded SQLite WAL support
+          build_tar "saillet" "./cmd/server" "linux" "amd64" "1" "gcc"
+          build_tar "saillet" "./cmd/server" "linux" "arm64" "1" "aarch64-linux-gnu-gcc"
+
+          # saillet-runner and saillet-agent are pure-Go static binaries (CGO_ENABLED=0)
+          for arch in amd64 arm64; do
+            for os in linux darwin; do
+              build_tar "saillet-runner" "./cmd/runner" "${os}" "${arch}" "0" ""
+              build_tar "saillet-agent" "./cmd/agent" "${os}" "${arch}" "0" ""
+            done
+          done
+
+          (cd dist && sha256sum *.tar.gz > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Upload Binary Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-binaries
+          path: dist/
+
+  docker:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: server
+            image: saillet
+          - target: runner
+            image: saillet-runner
+          - target: agent
+            image: saillet-agent
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve Image Tags & Build Args
+        id: vars
+        env:
+          IMAGE: ${{ matrix.image }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN_SET: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+        run: |
+          TAG="${{ inputs.tag }}"
+          if [ -z "${TAG}" ]; then
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+              TAG="${GITHUB_REF_NAME}"
+            else
+              TAG="$(git describe --tags --abbrev=0 2>/dev/null || echo 'v0.1.0')"
+            fi
+          fi
+          OWNER="$(printf '%s' "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          TAGS="ghcr.io/${OWNER}/${IMAGE}:${TAG}"
+          if printf '%s' "${TAG}" | grep -qv '-'; then
+            TAGS="${TAGS},ghcr.io/${OWNER}/${IMAGE}:latest"
+          fi
+          if [ -n "${DOCKERHUB_USERNAME:-}" ] && [ "${DOCKERHUB_TOKEN_SET}" = "true" ]; then
+            DH_USER="$(printf '%s' "${DOCKERHUB_USERNAME}" | tr '[:upper:]' '[:lower:]')"
+            TAGS="${TAGS},docker.io/${DH_USER}/${IMAGE}:${TAG}"
+            if printf '%s' "${TAG}" | grep -qv '-'; then
+              TAGS="${TAGS},docker.io/${DH_USER}/${IMAGE}:latest"
+            fi
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "commit=${GITHUB_SHA::7}" >> "${GITHUB_OUTPUT}"
+          echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "${GITHUB_OUTPUT}"
+          echo "tags=${TAGS}" >> "${GITHUB_OUTPUT}"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to Docker Hub (Optional)
+        if: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and Push Multi-Arch Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: ${{ matrix.target }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.vars.outputs.tags }}
+          build-args: |
+            VERSION=${{ steps.vars.outputs.tag }}
+            COMMIT=${{ steps.vars.outputs.commit }}
+            BUILD_DATE=${{ steps.vars.outputs.build_date }}
+          cache-from: type=gha,scope=${{ matrix.target }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+
+  github-release:
+    needs:
+      - binaries
+      - docker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download Binary Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-binaries
+          path: dist
+
+      - name: Render Notes & Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ inputs.tag }}"
+          if [ -z "${TAG}" ]; then
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+              TAG="${GITHUB_REF_NAME}"
+            else
+              TAG="$(git describe --tags --abbrev=0 2>/dev/null || echo 'v0.1.0')"
+            fi
+          fi
+          sed "s/__VERSION__/${TAG}/g" .github/RELEASE_NOTES_TEMPLATE.md > release-notes.md
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release edit "${TAG}" --title "Saillet ${TAG}" --notes-file release-notes.md
+            gh release upload "${TAG}" dist/* --clobber
+          else
+            gh release create "${TAG}" dist/* --title "Saillet ${TAG}" --notes-file release-notes.md --generate-notes
+          fi

@@ -36,7 +36,7 @@ services:
       - saillet_internal
 
   saillet:
-    image: ${SAILLET_SERVER_IMAGE:-saillet-server:local}
+    image: ${SAILLET_SERVER_IMAGE:-ghcr.io/james-shuai/saillet:${SAILLET_VERSION:-v0.1.0}}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -72,7 +72,7 @@ services:
   saillet-runner:
     profiles:
       - runner
-    image: ${SAILLET_RUNNER_IMAGE:-saillet-runner:local}
+    image: ${SAILLET_RUNNER_IMAGE:-ghcr.io/james-shuai/saillet-runner:${SAILLET_VERSION:-v0.1.0}}
     restart: unless-stopped
     depends_on:
       saillet:

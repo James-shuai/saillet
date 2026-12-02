@@ -19,6 +19,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"saillet/internal/application"
+	"saillet/internal/buildinfo"
 	"saillet/internal/domain"
 )
 
@@ -493,6 +494,8 @@ func (a *API) systemCompatibility(c *gin.Context) {
 			"release_status": "deploy/release-status.json",
 		},
 		"runtime": gin.H{
+			"version":    buildinfo.Version,
+			"commit":     buildinfo.Commit,
 			"go_version": runtime.Version(),
 			"os":         runtime.GOOS,
 			"arch":       runtime.GOARCH,

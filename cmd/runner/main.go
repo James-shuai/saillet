@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"saillet/internal/buildinfo"
 	"saillet/internal/runnerbuildinput"
 	"saillet/internal/runnerbuildprepare"
 	"saillet/internal/runnerclient"
@@ -160,7 +161,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if args[0] == "version" {
-		_, err := fmt.Fprintln(out, "saillet-runner development (source preparation only)")
+		_, err := fmt.Fprintln(out, buildinfo.Summary("saillet-runner"))
 		return err
 	}
 	switch args[0] {

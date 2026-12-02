@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install & Check Frontend
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts
+          npm run format:check
+          npm run build
+
+      - name: Embed Web Assets
+        run: python3 scripts/embed-web.py
+
+      - name: Go Vet & Race Tests
+        run: |
+          go vet ./...
+          go test -race ./...
+
+      - name: Build & Smoke-Check Binaries
+        run: |
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          COMMIT="${GITHUB_SHA::7}"
+          BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          LDFLAGS="-s -w -X saillet/internal/buildinfo.Version=${VERSION} -X saillet/internal/buildinfo.Commit=${COMMIT} -X saillet/internal/buildinfo.BuildDate=${BUILD_DATE}"
+          mkdir -p bin
+          go build -trimpath -ldflags "${LDFLAGS}" -o bin/saillet ./cmd/server
+          go build -trimpath -ldflags "${LDFLAGS}" -o bin/saillet-runner ./cmd/runner
+          go build -trimpath -ldflags "${LDFLAGS}" -o bin/saillet-agent ./cmd/agent
+          ./bin/saillet version
+          ./bin/saillet-runner version
+          ./bin/saillet-agent version
