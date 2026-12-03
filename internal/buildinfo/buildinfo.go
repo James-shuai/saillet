@@ -4,7 +4,7 @@ import "fmt"
 
 // These variables are populated at link time via -ldflags "-X ...".
 var (
-	Version   = "0.1.1"
+	Version   = "0.1.2"
 	Commit    = "none"
 	BuildDate = "unknown"
 )

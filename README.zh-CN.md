@@ -32,7 +32,7 @@ Saillet 用 **单一主控平面（`saillet`，约 45 MB）**、**隔离构建�
 
 ## 快速开始（Docker Compose 三步启动）
 
-使用仓库根目录的 [`docker-compose.yml`](./docker-compose.yml) 即可在 3 步内拉取预编译多架构镜像（默认 **Docker Hub**：`jamesshuai/saillet:v0.1.1`，内置 SQLite WAL 与首次启动自动初始化，同时提供 **GHCR** 镜像源）：
+使用仓库根目录的 [`docker-compose.yml`](./docker-compose.yml) 即可在 3 步内拉取预编译多架构镜像（默认 **Docker Hub**：`jamesshuai/saillet:v0.1.2`，内置 SQLite WAL 与首次启动自动初始化，同时提供 **GHCR** 镜像源）：
 
 ```sh
 # 1. 下载 docker-compose.yml
@@ -52,7 +52,7 @@ docker compose logs saillet
 
 | 环境变量 | 默认值 | 说明 |
 | :--- | :--- | :--- |
-| `SAILLET_IMAGE` | `jamesshuai/saillet:v0.1.1` | 控制面镜像地址（改为 `ghcr.io/james-shuai/saillet:v0.1.1` 可切换为 GHCR） |
+| `SAILLET_IMAGE` | `jamesshuai/saillet:v0.1.2` | 控制面镜像地址（改为 `ghcr.io/james-shuai/saillet:v0.1.2` 可切换为 GHCR） |
 | `SAILLET_HTTP_PORT` | `8688` | 宿主机映射的 Web 控制台、API、Git HTTP 与 `/v2/` 端口 |
 | `SAILLET_SSH_PORT` | `2222` | 宿主机映射的内置 Git SSH 端口 |
 | `SAILLET_PUBLIC_URL` | `http://localhost:8688` | 对外访问 Origin（配置 HTTPS 反向代理后需同步改写为 `https://...` 域名） |
@@ -61,16 +61,16 @@ docker compose logs saillet
 
 ```sh
 # 示例：改用 GHCR 镜像源、映射 18080 端口并预设初始密码启动
-SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.1 SAILLET_HTTP_PORT=18080 SAILLET_ADMIN_PASSWORD='ChangeMeNow123!' docker compose up -d
+SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.2 SAILLET_HTTP_PORT=18080 SAILLET_ADMIN_PASSWORD='ChangeMeNow123!' docker compose up -d
 ```
 
 ### 官方多架构镜像对照表（`linux/amd64`, `linux/arm64`）
 
 | 组件 | Docker Hub（默认） | GHCR 镜像源 | 核心用途 |
 | :--- | :--- | :--- | :--- |
-| **控制面（`saillet`）** | `jamesshuai/saillet:v0.1.1` | `ghcr.io/james-shuai/saillet:v0.1.1` | 必装核心服务：Web 控制台、API、Git、流水线、OCI 网关、机密库与 K8s 发布 |
-| **构建执行端（`saillet-runner`）** | `jamesshuai/saillet-runner:v0.1.1` | `ghcr.io/james-shuai/saillet-runner:v0.1.1` | 可选独立构建机：通过 TLS 1.3 mTLS 连接主控，调度 BuildKit + Trivy |
-| **节点代理（`saillet-agent`）** | `jamesshuai/saillet-agent:v0.1.1` | `ghcr.io/james-shuai/saillet-agent:v0.1.1` | 可选节点代理：采集 Linux 主机监控指标，并执行带 `saillet.managed=true` 隔离的 Docker/节点操作 |
+| **控制面（`saillet`）** | `jamesshuai/saillet:v0.1.2` | `ghcr.io/james-shuai/saillet:v0.1.2` | 必装核心服务：Web 控制台、API、Git、流水线、OCI 网关、机密库与 K8s 发布 |
+| **构建执行端（`saillet-runner`）** | `jamesshuai/saillet-runner:v0.1.2` | `ghcr.io/james-shuai/saillet-runner:v0.1.2` | 可选独立构建机：通过 TLS 1.3 mTLS 连接主控，调度 BuildKit + Trivy |
+| **节点代理（`saillet-agent`）** | `jamesshuai/saillet-agent:v0.1.2` | `ghcr.io/james-shuai/saillet-agent:v0.1.2` | 可选节点代理：采集 Linux 主机监控指标，并执行带 `saillet.managed=true` 隔离的 Docker/节点操作 |
 
 > 如需对接 PostgreSQL 16 与 Zot OCI 仓库的多主机生产部署，请参考 [`deploy/compose.yaml`](./deploy/compose.yaml)。
 
@@ -86,9 +86,9 @@ SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.1 SAILLET_HTTP_PORT=18080 SAILLET
    - **关联已有 Master（`Attach Existing Master`）**：无需重装已有 K3s / `kubeadm` 主节点，生成并执行基于 TLS 1.3 mTLS 的 `saillet-agent bootstrap-report` 命令，即可自动上报已有集群 API 端点、`kubeconfig` 与加入凭据。
    - **配置节点加入凭据（`Configure Join Credentials` -> `POST /api/v1/clusters/{id}/join-config`）**：对于通过 **「基础设施 → Kubernetes → 加密导入集群」** 导入的集群，可在控制台手动配置并加密保存加入凭据（API 端点、K3s `node-token` 或 `kubeadm` Token/CA Hash），从而继续为新 Worker 节点生成一键加入命令，并随时点击 **探测实时状态** 校验连通性。
 3. **Docker 宿主机接入（`saillet-agent`）**：
-   - 进入控制台 **「基础设施 → Docker 主机 → 新建主机池 → 签发注册令牌」**（生成 15 分钟单次 `sab_...` 令牌及一键脚本），在目标 Linux Docker 主机运行脚本（或使用容器镜像 `jamesshuai/saillet-agent:v0.1.1` 执行 `enroll` 后常驻 `serve`），即可实时上报监控并纳管 `saillet.managed=true` 容器。
+   - 进入控制台 **「基础设施 → Docker 主机 → 新建主机池 → 签发注册令牌」**（生成 15 分钟单次 `sab_...` 令牌及一键脚本），在目标 Linux Docker 主机运行脚本（或使用容器镜像 `jamesshuai/saillet-agent:v0.1.2` 执行 `enroll` 后常驻 `serve`），即可实时上报监控并纳管 `saillet.managed=true` 容器。
 4. **独立构建节点接入（`saillet-runner`）**：
-   - 进入 **「系统设置 → Runner 管理」** 创建 Runner 池并签发 15 分钟引导令牌，按要求在 `work_dir` 外配置 `0600` 权限的 `runner.json` 后，配合 BuildKit（`buildkitd`）运行 `saillet-runner` 二进制或 `jamesshuai/saillet-runner:v0.1.1`。
+   - 进入 **「系统设置 → Runner 管理」** 创建 Runner 池并签发 15 分钟引导令牌，按要求在 `work_dir` 外配置 `0600` 权限的 `runner.json` 后，配合 BuildKit（`buildkitd`）运行 `saillet-runner` 二进制或 `jamesshuai/saillet-runner:v0.1.2`。
 
 详细建群步骤、端口放行清单与容器化部署参数请阅读 [详细操作手册第 8 章](./docs/OPERATIONS_MANUAL.zh-CN.md#8-基础设施kubernetes-集群docker-主机监控告警与-runneragent-运维)。
 
@@ -150,7 +150,7 @@ flowchart TB
   - 通过 CLI（`saillet backup` / `saillet verify-backup`）或管理 API 生成一致的 SQLite（`VACUUM INTO`）与数据目录快照（`git/repos`、`runner-sources`、`artifacts`），**严格排除 `<dataDir>/keys`** 以防明文备份泄露私钥。
   - 支持 Ed25519 签名离线包清单校验（`SAILLET_OFFLINE_PUBLIC_KEY_FILE`）与平台兼容性检查。
 - **内嵌实时双语 Web 控制台**：
-  - Vue 3 + Element Plus + Pinia + Tailwind CSS 前端资源直接内嵌于 `bin/saillet`（[`internal/webassets/embed.go`](./internal/webassets/embed.go)），全部界面直连真实后端 API，支持 **浅色 / 深色主题切换**（`saillet_theme`）、**顶栏上下文筛选器跨刷新持久化**（`项目`、`环境`、`资源`）以及一键 `zh-CN` / `en-US` 语言切换。
+  - Vue 3 + Element Plus + Pinia + Tailwind CSS 前端资源直接内嵌于 `bin/saillet`（[`internal/webassets/embed.go`](./internal/webassets/embed.go)），全部界面直连真实后端 API，支持 **浅色 / 深色主题切换**（`saillet_theme`）、**顶栏项目切换跨刷新持久化**（`saillet_selected_project`）以及一键 `zh-CN` / `en-US` 语言切换。
 
 ### 2. 构建执行端（`saillet-runner` — [`cmd/runner`](./cmd/runner)）
 

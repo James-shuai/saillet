@@ -26,7 +26,7 @@ COPY migrations/ ./migrations/
 RUN rm -rf ./internal/webassets/dist
 COPY --from=web-builder /src/web/dist/ ./internal/webassets/dist/
 
-ARG VERSION=v0.1.1
+ARG VERSION=v0.1.2
 ARG COMMIT=none
 ARG BUILD_DATE=unknown
 ARG TARGETOS=linux

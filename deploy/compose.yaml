@@ -36,8 +36,8 @@ services:
       - saillet_internal
 
   saillet:
-    # Default: Docker Hub (GHCR mirror: ghcr.io/james-shuai/saillet:v0.1.1)
-    image: ${SAILLET_SERVER_IMAGE:-jamesshuai/saillet:${SAILLET_VERSION:-v0.1.1}}
+    # Default: Docker Hub (GHCR mirror: ghcr.io/james-shuai/saillet:v0.1.2)
+    image: ${SAILLET_SERVER_IMAGE:-jamesshuai/saillet:${SAILLET_VERSION:-v0.1.2}}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -73,8 +73,8 @@ services:
   saillet-runner:
     profiles:
       - runner
-    # Default: Docker Hub (GHCR mirror: ghcr.io/james-shuai/saillet-runner:v0.1.1)
-    image: ${SAILLET_RUNNER_IMAGE:-jamesshuai/saillet-runner:${SAILLET_VERSION:-v0.1.1}}
+    # Default: Docker Hub (GHCR mirror: ghcr.io/james-shuai/saillet-runner:v0.1.2)
+    image: ${SAILLET_RUNNER_IMAGE:-jamesshuai/saillet-runner:${SAILLET_VERSION:-v0.1.2}}
     restart: unless-stopped
     depends_on:
       saillet:

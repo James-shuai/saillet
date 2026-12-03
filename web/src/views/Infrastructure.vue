@@ -8,7 +8,6 @@ import { t } from "../utils/i18n";
 const props = defineProps<{
   page: string;
   search: string;
-  resource?: string;
 }>();
 defineEmits<{ navigate: [page: string] }>();
 

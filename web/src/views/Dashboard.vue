@@ -8,12 +8,10 @@ import Badge from "../components/Badge.vue";
 import Empty from "../components/Empty.vue";
 import { tone } from "../data";
 import { isZh, t } from "../utils/i18n";
-import { tAuditAction, tStatus } from "../utils/labels";
+import { tAuditAction, tDistro, tRuntime, tStatus } from "../utils/labels";
 const props = defineProps<{
   stats: any;
   search: string;
-  environment?: string;
-  resource?: string;
 }>();
 const emit = defineEmits<{ navigate: [page: string] }>();
 const s = useSession();
@@ -78,6 +76,70 @@ function formatAuditTime(value?: string) {
   });
 }
 
+function formatShortTime(value?: string) {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleString(isZh.value ? "zh-CN" : "en-US", {
+    timeZone: "Asia/Shanghai",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+function shortRef(ref?: string, commitSha?: string) {
+  const clean = (ref || "").replace(/^refs\/heads\//, "").replace(/^refs\/tags\//, "").trim();
+  if (!clean) return commitSha ? commitSha.slice(0, 7) : "main";
+  if (/^[0-9a-f]{40}$/i.test(clean)) return clean.slice(0, 7);
+  return clean;
+}
+
+function showSeparateSha(ref?: string, commitSha?: string) {
+  const sha = (commitSha || "").trim();
+  if (!sha) return false;
+  const clean = (ref || "").replace(/^refs\/heads\//, "").replace(/^refs\/tags\//, "").trim();
+  if (!clean || clean === sha || clean.startsWith(sha.slice(0, 7))) return false;
+  return true;
+}
+
+function formatMetricSummary(item: any) {
+  const parts: string[] = [];
+  if (item?.nodes_total > 0) {
+    parts.push(
+      t(
+        `节点 ${item.nodes_online ?? 0}/${item.nodes_total}`,
+        `Nodes ${item.nodes_online ?? 0}/${item.nodes_total}`,
+      ),
+    );
+  }
+  if (typeof item?.cpu_percent === "number") {
+    parts.push(`CPU ${item.cpu_percent.toFixed(1)}%`);
+  }
+  if (typeof item?.memory_percent === "number") {
+    parts.push(
+      `${t("内存", "Mem")} ${item.memory_percent.toFixed(1)}%`,
+    );
+  }
+  return parts.length ? parts.join(" · ") : "—";
+}
+
+function runtimeTypeLabel(item: any) {
+  if (item?.kind === "environment") {
+    if (item?.runtime_kind === "docker") return t("应用 · Docker", "App · Docker");
+    if (item?.runtime_kind === "kubernetes" || item?.runtime_kind === "k8s") return t("应用 · K8s", "App · K8s");
+    return t("应用环境", "App Env");
+  }
+  if (item?.distribution === "k3s") return t("K3s 集群", "K3s");
+  if (item?.distribution === "kubeadm" || item?.distribution === "upstream") return t("K8s 集群", "K8s");
+  if (item?.distribution === "docker" || item?.distribution === "other" || item?.runtime_kind === "docker") {
+    return t("Docker 主机", "Docker");
+  }
+  return tDistro(item?.distribution) || tRuntime(item?.runtime_kind) || "—";
+}
+
 function traceIdOf(row: any) {
   return (row?.request_id || row?.correlation_id || "").trim();
 }
@@ -92,23 +154,82 @@ async function copyTraceId(id: string) {
   }
 }
 
-const filteredLiveAudits = computed(() => {
+const recentPipelines = computed(() => {
+  const items: any[] = Array.isArray(props.stats?.recent_pipelines)
+    ? props.stats.recent_pipelines
+    : [];
   const q = (props.search || "").trim().toLowerCase();
-  if (!q) return liveAudits.value;
-  return liveAudits.value.filter((a) =>
+  if (!q) return items;
+  return items.filter((r) =>
+    [r.pipeline_name, r.source_ref, r.commit_sha, r.status, tStatus(r.status)]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase()
+      .includes(q),
+  );
+});
+
+const runtimeEnvironments = computed(() => {
+  const items: any[] = Array.isArray(props.stats?.runtime_environments)
+    ? props.stats.runtime_environments
+    : [];
+  const q = (props.search || "").trim().toLowerCase();
+  if (!q) return items;
+  return items.filter((item) =>
     [
-      tAuditAction(a.action),
-      a.action,
-      actorLabel(a.actor_id, a.action),
-      a.target_id,
-      traceIdOf(a),
-      tStatus(a.result),
+      item.name,
+      item.subtitle,
+      item.runtime_kind,
+      item.distribution,
+      item.status,
+      tStatus(item.status),
     ]
       .filter(Boolean)
       .join(" ")
       .toLowerCase()
       .includes(q),
   );
+});
+
+const telemetryNote = computed(() => {
+  if (props.stats?.telemetry_connected) {
+    return props.stats?.telemetry_last_sampled_at
+      ? t(
+          `指标实时采集中 · ${formatShortTime(props.stats.telemetry_last_sampled_at)}`,
+          `Live telemetry · ${formatShortTime(props.stats.telemetry_last_sampled_at)}`,
+        )
+      : t("指标实时采集中", "Live Telemetry Active");
+  }
+  if (runtimeEnvironments.value.length > 0) {
+    return t("已接入运行目标", "Targets Connected");
+  }
+  return t("尚未连接指标采集源", "No telemetry source connected");
+});
+
+const filteredLiveAudits = computed(() => {
+  const sorted = [...liveAudits.value].sort(
+    (a, b) =>
+      new Date(b.created_at || 0).getTime() -
+      new Date(a.created_at || 0).getTime(),
+  );
+  const q = (props.search || "").trim().toLowerCase();
+  const list = !q
+    ? sorted
+    : sorted.filter((a) =>
+        [
+          tAuditAction(a.action),
+          a.action,
+          actorLabel(a.actor_id, a.action),
+          a.target_id,
+          traceIdOf(a),
+          tStatus(a.result),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+          .includes(q),
+      );
+  return list.slice(0, 10);
 });
 
 onMounted(loadLiveAudits);
@@ -222,8 +343,55 @@ const cards = computed(() => [
         </button>
       </div>
       <div class="table-wrap">
+        <table v-if="recentPipelines.length" class="dashboard-top-table">
+          <colgroup>
+            <col />
+            <col style="width: 108px" />
+            <col style="width: 92px" />
+            <col style="width: 96px" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>{{ t("流水线", "Pipeline") }}</th>
+              <th>{{ t("分支 / 提交", "Ref / Commit") }}</th>
+              <th>{{ t("状态", "Status") }}</th>
+              <th>{{ t("时间", "Time") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="r in recentPipelines"
+              :key="r.id"
+              style="cursor: pointer"
+              @click="emit('navigate', 'pipelines')"
+            >
+              <td>
+                <strong class="dashboard-ellipsis" :title="r.pipeline_name || r.pipeline_id">{{
+                  r.pipeline_name || r.pipeline_id
+                }}</strong>
+              </td>
+              <td>
+                <span class="inline" style="gap: 6px; flex-wrap: wrap">
+                  <code class="code-chip">{{ shortRef(r.source_ref, r.commit_sha) }}</code>
+                  <span v-if="showSeparateSha(r.source_ref, r.commit_sha)" class="muted">{{
+                    r.commit_sha.slice(0, 7)
+                  }}</span>
+                </span>
+              </td>
+              <td>
+                <Badge :text="tStatus(r.status)" :tone="tone(r.status)" />
+              </td>
+              <td class="nowrap muted">{{ formatShortTime(r.created_at) }}</td>
+            </tr>
+          </tbody>
+        </table>
         <Empty
-          :title="t('还没有流水线运行记录', 'No pipeline runs yet')"
+          v-else
+          :title="
+            search
+              ? t('未找到匹配的流水线运行记录', 'No matching pipeline runs')
+              : t('还没有流水线运行记录', 'No pipeline runs yet')
+          "
           :description="
             t(
               '接入代码仓库并配置独立 Runner 后，在这里追踪构建。',
@@ -238,29 +406,67 @@ const cards = computed(() => [
         }}<Icon name="ChevronRight" :size="15" />
       </button>
     </section>
-    <section class="panel todo">
-      <div class="panel-title">
-        <h2>{{ t("运行提醒", "Runtime Alerts") }}</h2>
-      </div>
-      <Empty
-        :title="t('运行状态正常', 'All Clear')"
-        :description="
-          t(
-            '需要人工确认的环境状态冻结提醒将在这里展示。',
-            'Unverified frozen environment alerts will appear here.',
-          )
-        "
-        icon="CircleCheck"
-      />
-    </section>
     <section class="panel">
       <div class="panel-title">
         <h2>{{ t("运行环境", "Environments") }}</h2>
-        <small>{{ t("尚未连接指标采集源", "No telemetry source connected") }}</small>
+        <small>{{ telemetryNote }}</small>
       </div>
       <div class="table-wrap">
+        <table v-if="runtimeEnvironments.length" class="dashboard-top-table">
+          <colgroup>
+            <col />
+            <col style="width: 88px" />
+            <col style="width: 124px" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>{{ t("运行目标", "Target") }}</th>
+              <th>{{ t("状态", "Status") }}</th>
+              <th>{{ t("节点 / 指标", "Nodes / Metrics") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="item in runtimeEnvironments"
+              :key="item.kind + ':' + item.id"
+              style="cursor: pointer"
+              @click="emit('navigate', item.target_page || 'kubernetes')"
+            >
+              <td>
+                <div class="dashboard-target-head">
+                  <strong class="dashboard-ellipsis" :title="item.name">{{ item.name }}</strong>
+                  <span class="dashboard-kind-pill">{{ runtimeTypeLabel(item) }}</span>
+                </div>
+                <div
+                  v-if="item.subtitle"
+                  class="muted dashboard-sub"
+                  :title="item.subtitle"
+                >
+                  {{ item.subtitle }}
+                </div>
+              </td>
+              <td>
+                <Badge :text="tStatus(item.status)" :tone="tone(item.status)" />
+              </td>
+              <td>
+                <span v-if="item.kind === 'cluster'">{{
+                  formatMetricSummary(item)
+                }}</span>
+                <code v-else-if="item.namespace" class="code-chip">{{
+                  item.namespace
+                }}</code>
+                <span v-else class="muted">—</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
         <Empty
-          :title="t('连接你的第一个运行环境', 'Connect your first environment')"
+          v-else
+          :title="
+            search
+              ? t('未找到匹配的运行环境', 'No matching runtime environments')
+              : t('连接你的第一个运行环境', 'Connect your first environment')
+          "
           :description="
             t(
               '统一管理 Docker 主机、K3s 和已有 Kubernetes 集群。',
@@ -271,7 +477,7 @@ const cards = computed(() => [
         />
       </div>
     </section>
-    <section class="panel">
+    <section class="panel dashboard-audits">
       <div class="panel-title">
         <div class="inline">
           <h2>{{ t("操作记录", "Audit Logs") }}</h2>
@@ -346,7 +552,7 @@ const cards = computed(() => [
                 </el-tooltip>
               </td>
               <td>
-                <Badge :text="a.result" :tone="tone(a.result)" />
+                <Badge :text="tStatus(a.result)" :tone="tone(a.result)" />
               </td>
               <td>
                 <el-tooltip

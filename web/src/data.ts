@@ -5,7 +5,7 @@ export const providers = [
     name: "内置 Git",
     short: "内置 Git",
     icon: "GitBranch",
-    color: "#454a54",
+    color: "var(--ink-soft)",
   },
   {
     id: "codeup",
@@ -33,14 +33,14 @@ export const providers = [
     name: "GitHub",
     short: "GitHub",
     icon: "Github",
-    color: "#24292f",
+    color: "var(--ink)",
   },
   {
     id: "generic",
     name: "通用 Git",
     short: "通用 Git",
     icon: "GitFork",
-    color: "#454a54",
+    color: "var(--ink-soft)",
   },
 ];
 export const repositories: Row[] = [

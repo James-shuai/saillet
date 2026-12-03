@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Saillet Foundation API",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "description": "Implemented foundation routes only. The full v2 feature contract is still being developed. UTC timestamps; UUID IDs; no Secret or password hash fields in normal responses. Collection default page size 100. Session cookies are Secure on HTTPS and HttpOnly; CSRF cookie is readable by the app. Includes single-project PAT lifecycle, read-only tree/blob/history/diff, and private native Git Smart HTTP. SSH, public/internal visibility, configurable protection and MR approval remain unimplemented. External Git credentials use write-only HTTP tokens encrypted with a separately initialized versioned master key. Includes project-scoped administrator-registered HTTPS endpoints and bounded GitHub/GitLab repository/ref/commit readers; generic Git is limited to the configured HTTPS Smart HTTP v0/v1 SHA-1 repository. Gitee and Codeup remote adapters, external clone/pack transfer, webhook/status integration, SSH and pipeline/deployment execution are not implemented. Provider credentials are separate from Saillet PATs. Includes project-scoped immutable checkout/build DAG versions, fixed internal Git commit queueing, persisted manual Inbox/Outbox intent, pending cancellation and fixed-input retry. Queuing and administrator-managed dedicated Runner identities are supported. Optional trusted-TLS enrollment and mTLS identity/renewal/confirmation use a separate transitional HTTPS JSON listener. Runner gRPC, build execution and build result submission remain unimplemented. Independently enabled checkout confirmation records verified source data without granting build execution."
   },
   "servers": [

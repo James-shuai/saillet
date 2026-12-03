@@ -8,14 +8,15 @@ Unified, security-first DevSecOps & Application Delivery platform in **Go** and 
 
 ### What's New in __VERSION__
 
-- **Rancher-Style One-Click Kubernetes Cluster & Node Provisioning**:
-  - **Plan A (`k3s_native`)**: Single-command K3s Master initialization and Worker node join with **`cn` / `official` mirror selection**.
-  - **Plan B (`k3s_docker`)**: Containerized K3s (`rancher/k3s`) Master and Worker provisioning requiring only Docker on the host.
-  - **Plan C (`kubeadm`)**: Standard Kubernetes (`kubeadm` + Flannel) Master setup and Worker join command generation.
-  - **Existing Cluster Support**: Attach an already-running K3s/K8s Master without reinstalling (**`Attach Existing Master`** -> `saillet-agent bootstrap-report` via mTLS), and manually configure encrypted worker join credentials (**`Configure Join Credentials`** -> `POST /api/v1/clusters/{id}/join-config`) on imported clusters so new Worker nodes can join with one-click commands.
-- **Light & Dark UI Theme Mode**: Instant Light/Dark theme switching persisted in `localStorage` (`saillet_theme`).
-- **Persistent Top-Bar Context Filters**: `Project`, `Environment`, and `Resource` context filters in the top bar now persist cleanly across browser refreshes.
-- **Live-Only Console Cleanup**: Removed the standalone static preview mode and top-right notifications bell so every workspace operates directly against live backend APIs.
+- **Pure-Black Dark Theme & Provider Contrast**: Replaced the cool navy dark palette with a crisp neutral pure-black palette (`#09090b` / `#121214` / `#27272a`) and CSS-variable contrast (`var(--ink)`) so GitHub and provider icons remain sharp in both Light and Dark modes.
+- **Unified Top-Bar Account Menu & Streamlined Header**:
+  - Consolidated **Theme (`Light` / `Dark`)** and **Language (`中文` / `EN`)** switches alongside **Personal Access Tokens**, **GitHub Repository** link, and **Sign Out** inside the top-right account dropdown (`系 <user> ▾`).
+  - Simplified top-bar context selection to a single persistent **Project** switcher (`saillet_selected_project`), and removed the redundant static **Delivery Status** settings tab and **Live Console** breadcrumb badge.
+- **Live Dashboard Redesign & Runtime Telemetry**:
+  - Upgraded `GET /api/v1/dashboard` and the Dashboard workspace to display live **Recent Pipelines** and **Runtime Environments** (real-time cluster/host/app environment status with node counts, CPU/memory metrics, and live telemetry timestamps).
+  - Reorganized the Dashboard into an equal-height 2-column top row (**Recent Pipelines** | **Runtime Environments**) paired with a full-width, zero-clipping **Audit Logs** table below.
+  - Added bilingual localization for 23 previously unmapped audit action codes (`cluster.delete`, `cluster.bootstrap_command`, `cluster.join_config.save`, `agent.cluster.bootstrap_report`, and lifecycle events) and fixed the `succeeded` status badge label resolution.
+- **Canonical Apache-2.0 License Compliance**: Updated root `LICENSE` to the full 201-line canonical Apache License 2.0 text and declared `"license": "Apache-2.0"` in `web/package.json` for accurate GitHub, SPDX, and SBOM recognition.
 
 ### Quick Start (Docker Compose)
 
@@ -49,13 +50,18 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 <details>
 <summary>简体中文更新说明 / Chinese Release Summary</summary>
 
-**Saillet（轻帆）__VERSION__** 整合了原生 Git 托管（Smart HTTP + SSH）、合并请求（MR）、7 步 DAG 构建流水线、EdDSA OCI `/v2/` 治理网关、AES-256-GCM 机密库、Rancher 风格一键 Kubernetes/Docker 集群与节点编排（含副本扩缩容、滚动重启与实时 SSE 容器日志流）以及基于 TLS 1.3 mTLS 的独立 Runner / Agent。
+**Saillet（轻帆）__VERSION__** 围绕工作台体验、深色主题对比度、顶栏交互精简与开源协议合规性进行了全面打磨与统一：
 
 **__VERSION__ 核心更新：**
-- **Rancher 风格一键 Kubernetes 集群与节点编排**：支持 **方案 A（`k3s_native`）**、**方案 B（`k3s_docker` 容器化 K3s）** 与 **方案 C（`kubeadm` + Flannel）**，内置 `cn` / `official` 镜像源切换；支持 **关联已有 Master（`Attach Existing Master`，通过 mTLS `saillet-agent bootstrap-report` 免重装接入）**，以及为导入集群 **手动配置节点加入凭据（`Configure Join Credentials` -> `POST /api/v1/clusters/{id}/join-config`）** 后一键加入 Worker 节点。
-- **浅色 / 深色主题切换**：支持全局浅色与深色 UI 主题一键切换并持久化保存（`saillet_theme`）。
-- **顶栏上下文筛选跨刷新持久化**：顶栏 `项目`、`环境`、`资源` 筛选条件在刷新浏览器后自动保持。
-- **纯真实控制台精简**：移除独立静态预览模式与右上角通知铃铛图标，登录即直连真实后端控制面。
+- **纯黑深色模式与图标高对比优化**：将深色模式调色板升级为更锐利的中性纯黑（`#09090b` / `#121214` / `#27272a`），并通过主题 CSS 变量修正代码源等图标在深色背景下的清晰度。
+- **右上角账号菜单与精简顶栏**：
+  - 点击右上角个人菜单（`系 <user> ▾`）可直接切换 **浅色/深色主题**、**中文/English 语言**、管理 **个人访问令牌（PAT）**、跳转 **GitHub 仓库** 或 **退出登录**。
+  - 顶栏仅保留当前 **项目** 切换（跨刷新持久化），精简冗余下拉框，同时移除系统设置中静态 **交付状态** 页签与多余的 **实际控制台** 徽标。
+- **工作台实时数据接入与布局重构**：
+  - 打通 `GET /api/v1/dashboard` 与前端工作台，真实展示 **最近流水线** 与 **运行环境**（K3s/Docker/应用环境状态、在线节点数及 CPU/内存实时指标）。
+  - 重构工作台为上排 **最近流水线 | 运行环境** 等高双栏 + 下排 **操作记录** 通栏布局，彻底消除窄列挤压截断与左下留白。
+  - 补全 `cluster.delete`、`cluster.bootstrap_command` 等 23 个审计动作的中英文映射，并修复操作结果 `succeeded` 状态标签冲突问题。
+- **Apache-2.0 开源协议规范化**：补全根目录完整版 Apache License 2.0 正文并在 `web/package.json` 声明协议字段，确保 GitHub、SPDX 与企业合规扫描准确识别 `Apache-2.0`。
 
 **快速体验（Docker Compose）：**
 ```sh

@@ -32,7 +32,7 @@ Saillet solves this with **one cohesive control plane (`saillet`, ~45 MB)**, **i
 
 ## Quick Start (Docker Compose)
 
-Launch the prebuilt multi-arch control plane image (**Docker Hub** default: `jamesshuai/saillet:v0.1.1`; **GHCR** mirror supported) with embedded SQLite (WAL) and automatic first-boot initialization in 3 steps:
+Launch the prebuilt multi-arch control plane image (**Docker Hub** default: `jamesshuai/saillet:v0.1.2`; **GHCR** mirror supported) with embedded SQLite (WAL) and automatic first-boot initialization in 3 steps:
 
 ```sh
 # 1. Download docker-compose.yml
@@ -52,7 +52,7 @@ docker compose logs saillet
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `SAILLET_IMAGE` | `jamesshuai/saillet:v0.1.1` | Control plane image (`ghcr.io/james-shuai/saillet:v0.1.1` to pull from GHCR instead) |
+| `SAILLET_IMAGE` | `jamesshuai/saillet:v0.1.2` | Control plane image (`ghcr.io/james-shuai/saillet:v0.1.2` to pull from GHCR instead) |
 | `SAILLET_HTTP_PORT` | `8688` | Host port mapped to the Web console, REST API, Smart HTTP Git & `/v2/` gateway |
 | `SAILLET_SSH_PORT` | `2222` | Host port mapped to the built-in Git SSH server |
 | `SAILLET_PUBLIC_URL` | `http://localhost:8688` | External origin URL (set to your `https://...` domain behind a reverse proxy) |
@@ -61,16 +61,16 @@ docker compose logs saillet
 
 ```sh
 # Example: pull from GHCR mirror on port 18080 with a preset initial password
-SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.1 SAILLET_HTTP_PORT=18080 SAILLET_ADMIN_PASSWORD='ChangeMeNow123!' docker compose up -d
+SAILLET_IMAGE=ghcr.io/james-shuai/saillet:v0.1.2 SAILLET_HTTP_PORT=18080 SAILLET_ADMIN_PASSWORD='ChangeMeNow123!' docker compose up -d
 ```
 
 ### Official Container Images (`linux/amd64`, `linux/arm64`)
 
 | Component | Docker Hub (Default) | GHCR Mirror | Role |
 | :--- | :--- | :--- | :--- |
-| **Control Plane (`saillet`)** | `jamesshuai/saillet:v0.1.1` | `ghcr.io/james-shuai/saillet:v0.1.1` | Required core server: Web UI, API, Git, Pipelines, OCI Gateway, Vault, K8s delivery |
-| **Build Runner (`saillet-runner`)** | `jamesshuai/saillet-runner:v0.1.1` | `ghcr.io/james-shuai/saillet-runner:v0.1.1` | Optional remote CI builder: connects over TLS 1.3 mTLS, runs BuildKit + Trivy |
-| **Node Agent (`saillet-agent`)** | `jamesshuai/saillet-agent:v0.1.1` | `ghcr.io/james-shuai/saillet-agent:v0.1.1` | Optional host agent: streams Linux telemetry and executes label-fenced Docker/node ops |
+| **Control Plane (`saillet`)** | `jamesshuai/saillet:v0.1.2` | `ghcr.io/james-shuai/saillet:v0.1.2` | Required core server: Web UI, API, Git, Pipelines, OCI Gateway, Vault, K8s delivery |
+| **Build Runner (`saillet-runner`)** | `jamesshuai/saillet-runner:v0.1.2` | `ghcr.io/james-shuai/saillet-runner:v0.1.2` | Optional remote CI builder: connects over TLS 1.3 mTLS, runs BuildKit + Trivy |
+| **Node Agent (`saillet-agent`)** | `jamesshuai/saillet-agent:v0.1.2` | `ghcr.io/james-shuai/saillet-agent:v0.1.2` | Optional host agent: streams Linux telemetry and executes label-fenced Docker/node ops |
 
 > For multi-host production deployments with PostgreSQL 16 and Zot, see [`deploy/compose.yaml`](./deploy/compose.yaml).
 
@@ -86,9 +86,9 @@ To evaluate Saillet on a single host, you only need **`saillet`**. To provision 
    - **`Attach Existing Master`**: Attach an already-running K3s or `kubeadm` Master without reinstalling by running the generated `saillet-agent bootstrap-report` command via mTLS to report its API endpoint, `kubeconfig`, and join credentials.
    - **`Configure Join Credentials`** (`POST /api/v1/clusters/{id}/join-config`): On clusters imported via **Infrastructure -> Kubernetes -> Import Cluster** (inline-cert `kubeconfig`), manually configure encrypted Worker join credentials (API endpoint, K3s `node-token` or `kubeadm` token/CA hash) so new Worker nodes can still join with one-click commands, then verify with **Inspect Live**.
 3. **Docker Hosts (`saillet-agent`)**:
-   - Open **Infrastructure -> Docker Hosts -> New Host Pool -> Issue Enroll Token** (`sab_...`, 15-minute single-use). Run the generated one-click onboarding script on your Linux Docker host (or run `jamesshuai/saillet-agent:v0.1.1` with `enroll` and `serve`) to stream host metrics and manage `saillet.managed=true` containers over Unix socket + TLS 1.3 mTLS.
+   - Open **Infrastructure -> Docker Hosts -> New Host Pool -> Issue Enroll Token** (`sab_...`, 15-minute single-use). Run the generated one-click onboarding script on your Linux Docker host (or run `jamesshuai/saillet-agent:v0.1.2` with `enroll` and `serve`) to stream host metrics and manage `saillet.managed=true` containers over Unix socket + TLS 1.3 mTLS.
 4. **Build Runners (`saillet-runner`)**:
-   - Open **Settings -> Runners -> New Runner Pool -> Issue Enroll Token**, prepare a `0600` `runner.json` outside `work_dir`, and run `saillet-runner` (binary or `jamesshuai/saillet-runner:v0.1.1`) alongside BuildKit (`buildkitd`).
+   - Open **Settings -> Runners -> New Runner Pool -> Issue Enroll Token**, prepare a `0600` `runner.json` outside `work_dir`, and run `saillet-runner` (binary or `jamesshuai/saillet-runner:v0.1.2`) alongside BuildKit (`buildkitd`).
 
 See [Chapter 8 of the Operations & User Manual](./docs/OPERATIONS_MANUAL.md#8-infrastructure-kubernetes-docker-hosts-monitoring--runneragent-ops) for full commands, firewall ports, and troubleshooting.
 
@@ -151,7 +151,7 @@ flowchart TB
   - Consistent SQLite (`VACUUM INTO`) and data-directory backups (`git/repos`, `runner-sources`, `artifacts`) via CLI (`saillet backup` / `saillet verify-backup`) or admin API, strictly **excluding `<dataDir>/keys`** so private key material never leaves in unencrypted backup archives.
   - Ed25519-signed offline package manifest verification (`SAILLET_OFFLINE_PUBLIC_KEY_FILE`) and platform compatibility reporting.
 - **Embedded Live Web Console**:
-  - Vue 3 + Element Plus + Pinia + Tailwind CSS SPA embedded directly in `bin/saillet` ([`internal/webassets/embed.go`](./internal/webassets/embed.go)), backed exclusively by live APIs with **Light & Dark theme switching** (`saillet_theme`), **persistent top-bar context filters** (`Project`, `Environment`, `Resource` preserved across page refreshes), and instant `zh-CN` / `en-US` switching.
+  - Vue 3 + Element Plus + Pinia + Tailwind CSS SPA embedded directly in `bin/saillet` ([`internal/webassets/embed.go`](./internal/webassets/embed.go)), backed exclusively by live APIs with **Light & Dark theme switching** (`saillet_theme`), a **persistent top-bar Project switcher** (`saillet_selected_project` preserved across page refreshes), and instant `zh-CN` / `en-US` switching.
 
 ### 2. Build Execution (`saillet-runner` — [`cmd/runner`](./cmd/runner))
 

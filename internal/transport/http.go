@@ -1246,7 +1246,28 @@ func (a *API) dashboard(c *gin.Context) {
 		a.fail(c, 503, "DATABASE_UNAVAILABLE", "工作台暂不可用")
 		return
 	}
-	a.ok(c, 200, gin.H{"repositories": count, "environments": envCount, "runs_today": v1RunsToday + v2RunsToday, "docker_hosts": dockerHostCount, "clusters": clusterCount, "updated_at": time.Now().UTC()})
+	recentPipelines, err := a.loadDashboardRecentPipelines(scopeProject)
+	if err != nil {
+		a.fail(c, 503, "DATABASE_UNAVAILABLE", "工作台流水线摘要暂不可用")
+		return
+	}
+	runtimeEnvs, telemetryConnected, telemetryLastSampledAt, err := a.loadDashboardRuntimeEnvironments(scopeProject)
+	if err != nil {
+		a.fail(c, 503, "DATABASE_UNAVAILABLE", "工作台运行环境摘要暂不可用")
+		return
+	}
+	a.ok(c, 200, gin.H{
+		"repositories":               count,
+		"environments":               envCount,
+		"runs_today":                 v1RunsToday + v2RunsToday,
+		"docker_hosts":               dockerHostCount,
+		"clusters":                   clusterCount,
+		"recent_pipelines":           recentPipelines,
+		"runtime_environments":       runtimeEnvs,
+		"telemetry_connected":        telemetryConnected,
+		"telemetry_last_sampled_at":  telemetryLastSampledAt,
+		"updated_at":                 time.Now().UTC(),
+	})
 }
 func (a *API) menus(c *gin.Context) {
 	a.ok(c, 200, []gin.H{{"path": "/", "label": "工作台"}, {"path": "/projects", "label": "项目管理"}, {"path": "/repositories", "label": "代码仓库"}, {"path": "/audits", "label": "审计日志"}})

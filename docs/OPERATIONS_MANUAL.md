@@ -39,8 +39,8 @@ Saillet delivers private Git hosting, Merge Requests, DAG CI pipelines, an OCI `
 Saillet serves a single unified **Live Console** backed directly by real control-plane APIs, SQLite/PostgreSQL persistence, bare Git repositories, Zot OCI registry, and live Docker/Kubernetes targets—with no static preview or mock mode:
 
 - **Direct Sign-In**: Operators sign in directly at `/login` using local credentials (Argon2id) or configured OIDC providers.
-- **Light & Dark Theme Switching (`saillet_theme`)**: Use the top-bar theme toggle button to switch between **Light** and **Dark** modes at any time; your preference is persisted in `localStorage` (`saillet_theme`) and updates all console panels, tables, and Element Plus controls via semantic CSS theme tokens.
-- **Persistent Top-Bar Context Filters**: The top-bar **`Project`**, **`Environment`**, and **`Resource`** scope selectors are persisted across browser refreshes, keeping your active working context intact when reloading or switching between workspaces.
+- **Light & Dark Theme Switching (`saillet_theme`)**: Use the theme toggle in the top-right account menu (or on the login page) to switch between **Light** and **Dark** modes at any time; your preference is persisted in `localStorage` (`saillet_theme`) and updates all console panels, tables, and Element Plus controls via semantic CSS theme tokens.
+- **Persistent Top-Bar Project Switcher**: The top-bar **`Project`** selector persists across browser refreshes in `localStorage` (`saillet_selected_project`), keeping your active workspace intact when reloading or switching modules.
 
 ### 1.3 Login & Password Security Policy
 
@@ -85,8 +85,6 @@ The primary left sidebar organizes **12 entries** across **4 groups**:
 Across the top bar and sidebar footer, operators have constant access to:
 
 - **Project Switcher** (`Current Project` / `Select project`): Scopes Repositories, Pipelines, Registry, Releases, Clusters, Monitoring, 5D Policies, Webhooks, and Runners to the active project (persisted in `localStorage` under `saillet_selected_project`).
-- **Environment Scope Filter**: `All Environments` / `Testing` / `Production` (persisted in `localStorage` under `saillet_selected_env`; quick reset banner appears when filtered).
-- **Resource Scope Filter**: `All Resources` / `Docker Containers` / `Kubernetes Clusters` (persisted in `localStorage` under `saillet_selected_resource`).
 - **Quick Search** (`Search current page`): Press `/` outside text inputs to focus immediately.
 - **Releases Shortcut**: Clipboard-check icon jumping directly to `Releases` (`/applications`).
 - **Theme Switcher** (`Light` / `Dark`): Toggles the console between Light and Dark UI modes (persisted in `localStorage` under `saillet_theme`).
@@ -613,9 +611,9 @@ Selecting a Kubernetes environment and clicking **`Runtime & Live Logs`** provid
 
 | Component | Binary / Image | Role & Deployment Location |
 | :--- | :--- | :--- |
-| **`saillet`** | `jamesshuai/saillet:v0.1.1` (or `./bin/saillet`) | **Required Control Plane**: Hosts Web Console, REST API, native Git, Pipelines, OCI `/v2/` gateway, secret vault, and Kubernetes publisher (default HTTP port `8688`, optional Git SSH `2222`). Run this alone for evaluation or small teams. |
-| **`saillet-runner`** | `jamesshuai/saillet-runner:v0.1.1` (or `./bin/saillet-runner`) | **Optional Build Runner**: Runs on dedicated Linux build machines alongside BuildKit (`buildkitd`) + optional Trivy; connects over TLS 1.3 mTLS (`SAILLET_RUNNER_ADDR`, e.g., `8445` / `9443`) to execute container image builds outside the control plane. |
-| **`saillet-agent`** | `jamesshuai/saillet-agent:v0.1.1` (or `./bin/saillet-agent`) | **Optional Node Agent**: Runs on target Docker hosts or K3s/Kubernetes nodes over TLS 1.3 mTLS (`SAILLET_AGENT_ADDR`, e.g., `8444` / `9444`) to stream real Linux `/proc` & disk telemetry, report existing cluster bootstrap credentials (`bootstrap-report`), and perform allowlisted Docker container / node operations. |
+| **`saillet`** | `jamesshuai/saillet:v0.1.2` (or `./bin/saillet`) | **Required Control Plane**: Hosts Web Console, REST API, native Git, Pipelines, OCI `/v2/` gateway, secret vault, and Kubernetes publisher (default HTTP port `8688`, optional Git SSH `2222`). Run this alone for evaluation or small teams. |
+| **`saillet-runner`** | `jamesshuai/saillet-runner:v0.1.2` (or `./bin/saillet-runner`) | **Optional Build Runner**: Runs on dedicated Linux build machines alongside BuildKit (`buildkitd`) + optional Trivy; connects over TLS 1.3 mTLS (`SAILLET_RUNNER_ADDR`, e.g., `8445` / `9443`) to execute container image builds outside the control plane. |
+| **`saillet-agent`** | `jamesshuai/saillet-agent:v0.1.2` (or `./bin/saillet-agent`) | **Optional Node Agent**: Runs on target Docker hosts or K3s/Kubernetes nodes over TLS 1.3 mTLS (`SAILLET_AGENT_ADDR`, e.g., `8444` / `9444`) to stream real Linux `/proc` & disk telemetry, report existing cluster bootstrap credentials (`bootstrap-report`), and perform allowlisted Docker container / node operations. |
 
 ### 8.1 Kubernetes Clusters (`/kubernetes`)
 
@@ -718,17 +716,17 @@ If you prefer running cluster installation steps manually outside the one-click 
      5. Runs `saillet-agent enroll --config /etc/saillet-agent/agent.json --token '<sab_...>'`.
      6. Installs and starts `/etc/systemd/system/saillet-agent.service` running `saillet-agent serve --config /etc/saillet-agent/agent.json`.
    - **Running `saillet-agent` via Docker container (alternative to systemd binary)**:
-     If you prefer running the published image (`jamesshuai/saillet-agent:v0.1.1` or `ghcr.io/james-shuai/saillet-agent:v0.1.1`), mount `/etc/saillet-agent` (mode `0600` files owned by root with zero symlinks), `/var/lib/saillet-agent`, and `/var/run/docker.sock`:
+     If you prefer running the published image (`jamesshuai/saillet-agent:v0.1.2` or `ghcr.io/james-shuai/saillet-agent:v0.1.2`), mount `/etc/saillet-agent` (mode `0600` files owned by root with zero symlinks), `/var/lib/saillet-agent`, and `/var/run/docker.sock`:
      ```sh
      # 1. One-time enrollment
      docker run --rm -v /etc/saillet-agent:/etc/saillet-agent -v /var/lib/saillet-agent:/var/lib/saillet-agent \
-       jamesshuai/saillet-agent:v0.1.1 enroll --config /etc/saillet-agent/agent.json --token '<sab_...>'
+       jamesshuai/saillet-agent:v0.1.2 enroll --config /etc/saillet-agent/agent.json --token '<sab_...>'
 
      # 2. Long-running agent daemon
      docker run -d --name saillet-agent --restart unless-stopped \
        -v /etc/saillet-agent:/etc/saillet-agent -v /var/lib/saillet-agent:/var/lib/saillet-agent \
        -v /var/run/docker.sock:/var/run/docker.sock \
-       jamesshuai/saillet-agent:v0.1.1 serve --config /etc/saillet-agent/agent.json
+       jamesshuai/saillet-agent:v0.1.2 serve --config /etc/saillet-agent/agent.json
      ```
 3. **Container Ownership & Port Governance**:
    - **`+ Register Container`**: Registers logical container ownership (`Target Node`, `Team`, `Container Name`, optional `Environment ID`).
@@ -789,12 +787,12 @@ Under **`Settings -> Runners`** (`system_admin` only), manage project-scoped bui
 1. **`New Runner Pool`**: Specify `Pool Name`, `Target Architecture` (`amd64` or `arm64`), `Concurrency Slots` (`1–8`), and total capacity (strict minimum of **4 vCPU**, **8 GiB memory**, and **40 GiB scratch disk** per slot).
 2. **`Issue Enroll Token`**: Registers a named Runner identity (`optional pre-registered sha256:... key fingerprint`), minting a 15-minute bootstrap token and displaying an OpenSSL ECDSA P-256 CSR + `0600` `/etc/saillet-runner/runner.json` setup snippet (`POST https://<host>:8445/runner/v1/enroll`).
 3. **`Recovery Token`** / **`Revoke`** / **`Revoke Pool`**: Rebind expired runners (`Recovery Token`) or permanently invalidate runners/pools (`Revoke`).
-4. **Containerized Runner Image**: You can run either the `saillet-runner` binary or the published multi-arch container image (`jamesshuai/saillet-runner:v0.1.1` / `ghcr.io/james-shuai/saillet-runner:v0.1.1`), mounting `/etc/saillet-runner` (`0600` config & TLS files) separately from `/var/lib/saillet-runner` (`work_dir`):
+4. **Containerized Runner Image**: You can run either the `saillet-runner` binary or the published multi-arch container image (`jamesshuai/saillet-runner:v0.1.2` / `ghcr.io/james-shuai/saillet-runner:v0.1.2`), mounting `/etc/saillet-runner` (`0600` config & TLS files) separately from `/var/lib/saillet-runner` (`work_dir`):
    ```sh
    docker run --rm \
      -v /etc/saillet-runner:/etc/saillet-runner:ro \
      -v /var/lib/saillet-runner:/var/lib/saillet-runner \
-     jamesshuai/saillet-runner:v0.1.1 check --config /etc/saillet-runner/runner.json
+     jamesshuai/saillet-runner:v0.1.2 check --config /etc/saillet-runner/runner.json
    ```
 
 #### `saillet-runner` `0600` Config Rules & CLI Subcommands

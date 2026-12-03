@@ -80,8 +80,8 @@ Saillet 采用全静态编译（或按驱动选项编译）的 Go 控制面与�
 Saillet 全部页面均运行在单一 **实时控制台（Live Console）** 中，所有视图直连控制面真实 API、持久化数据库（SQLite WAL / PostgreSQL 16）、原生 Git 仓库、Zot OCI 网关与真实集群/Agent（不提供独立静态示例预览模式）：
 
 - **直接登录使用**：用户在 `/login` 页面使用本地账号（Argon2id）或已配置 OIDC 登录即可进入完整控制台。
-- **浅色 / 深色主题切换（`saillet_theme`）**：点击顶栏右上角主题切换按钮即可在 **浅色（Light）** 与 **深色（Dark）** 界面之间实时切换，选择自动持久化至浏览器 `localStorage`（`saillet_theme`），同步作用于语义化 CSS 变量与 Element Plus 组件。
-- **顶栏上下文筛选器跨刷新持久化**：顶栏中的 **`当前项目`**、**`环境范围`** 与 **`资源范围`** 选择器状态跨页面刷新持久化保存，刷新浏览器或切换模块时无需重复选择目标上下文。
+- **浅色 / 深色主题切换（`saillet_theme`）**：在右上角账户菜单或登录页中可随时切换 **浅色（Light）** 与 **深色（Dark）** 界面，选择自动持久化至浏览器 `localStorage`（`saillet_theme`），同步作用于语义化 CSS 变量与 Element Plus 组件。
+- **顶栏当前项目持久化**：顶栏中的 **`当前项目`** 选择器状态跨页面刷新持久化保存（`saillet_selected_project`），刷新浏览器或切换模块时无需重复选择目标项目。
 
 ### 1.3 登录认证与密码安全策略
 
@@ -121,8 +121,6 @@ Saillet 全部页面均运行在单一 **实时控制台（Live Console）** 中
 
 **顶栏（Top Bar）与状态指示控件**：
 - **当前项目选择器**：在全局切换所操作的目标项目（支持按项目 Slug / 名称过滤，持久化保存在 `saillet_selected_project`）。
-- **环境范围过滤**：`全部 / 测试 / 生产` 快速筛选全局交付与环境视图（持久化保存在 `saillet_selected_env`）。
-- **资源范围过滤**：`全部 / Docker / K8s` 快速聚焦容器或集群目标（持久化保存在 `saillet_selected_resource`）。
 - **页内搜索框（快捷键 `/`）**：任意时刻按键盘 `/` 键即可自动聚焦当前页搜索输入框。
 - **应用发布快捷入口**：一键直达 `/applications` 发起或观察发布。
 - **浅色 / 深色主题切换按钮**：右上角实时切换浅色与深色 UI 主题（状态持久化保存在 `localStorage` 的 `saillet_theme`）。
@@ -628,9 +626,9 @@ Saillet 以 **项目（Project）** 作为研发交付（代码仓库、流水�
 
 | 组件 | 镜像 / 二进制 | 核心作用与部署位置 |
 | :--- | :--- | :--- |
-| **`saillet`** | `jamesshuai/saillet:v0.1.1`（或 `./bin/saillet`） | **必装控制面**：提供 Web 控制台、API、原生 Git、流水线、OCI `/v2/` 网关、机密库与 K8s 发布（默认端口 `8688`，可选 Git SSH `2222`）。个人体验或小团队只跑这一个服务即可。 |
-| **`saillet-runner`** | `jamesshuai/saillet-runner:v0.1.1`（或 `./bin/saillet-runner`） | **可选独立构建端**：部署在专门的高配构建机上，配合 BuildKit（`buildkitd`）与可选 Trivy 扫描，通过 TLS 1.3 mTLS（`SAILLET_RUNNER_ADDR`）从控制面领取源码并执行容器镜像构建。 |
-| **`saillet-agent`** | `jamesshuai/saillet-agent:v0.1.1`（或 `./bin/saillet-agent`） | **可选节点代理**：部署在需要纳管的 Docker 宿主机或 K3s/Kubernetes 节点上，通过 TLS 1.3 mTLS（`SAILLET_AGENT_ADDR`）上报 Linux 真实 `/proc` CPU/内存/磁盘监控与既有集群引导凭据（`bootstrap-report`），并执行带 `saillet.managed=true` 隔离的 Docker/节点动作。 |
+| **`saillet`** | `jamesshuai/saillet:v0.1.2`（或 `./bin/saillet`） | **必装控制面**：提供 Web 控制台、API、原生 Git、流水线、OCI `/v2/` 网关、机密库与 K8s 发布（默认端口 `8688`，可选 Git SSH `2222`）。个人体验或小团队只跑这一个服务即可。 |
+| **`saillet-runner`** | `jamesshuai/saillet-runner:v0.1.2`（或 `./bin/saillet-runner`） | **可选独立构建端**：部署在专门的高配构建机上，配合 BuildKit（`buildkitd`）与可选 Trivy 扫描，通过 TLS 1.3 mTLS（`SAILLET_RUNNER_ADDR`）从控制面领取源码并执行容器镜像构建。 |
+| **`saillet-agent`** | `jamesshuai/saillet-agent:v0.1.2`（或 `./bin/saillet-agent`） | **可选节点代理**：部署在需要纳管的 Docker 宿主机或 K3s/Kubernetes 节点上，通过 TLS 1.3 mTLS（`SAILLET_AGENT_ADDR`）上报 Linux 真实 `/proc` CPU/内存/磁盘监控与既有集群引导凭据（`bootstrap-report`），并执行带 `saillet.managed=true` 隔离的 Docker/节点动作。 |
 
 ### 8.1 Kubernetes 集群管理（`/kubernetes`）
 
@@ -720,17 +718,17 @@ Saillet 原生提供 **Rancher 风格一键集群与节点编排** 以及加密 
    - 创建逻辑 Docker 主机池后，点击 **`签发注册令牌`** 生成有效期仅 **15 分钟** 的单次引导令牌（固定前缀 **`sab_`**）。
    - 控制面同时生成可一键复制的完整目标主机接入 Shell 脚本，该脚本依次执行：写入服务端 CA 证书 → 从控制面 `GET /downloads/saillet-agent` 下载二进制 → 生成权限 `0600` 的 `/etc/saillet-agent/agent.json` → 执行 `saillet-agent enroll` 换取 mTLS 证书 → 注册并启动 `systemd` 守护进程。
    - **使用容器运行 `saillet-agent`（systemd 二进制之外的备选方式）**：
-     也可以直接使用预编译镜像 `jamesshuai/saillet-agent:v0.1.1`（或 `ghcr.io/james-shuai/saillet-agent:v0.1.1`），挂载配置目录（`0600` 权限、无软链接）、状态目录与宿主机 Docker Socket：
+     也可以直接使用预编译镜像 `jamesshuai/saillet-agent:v0.1.2`（或 `ghcr.io/james-shuai/saillet-agent:v0.1.2`），挂载配置目录（`0600` 权限、无软链接）、状态目录与宿主机 Docker Socket：
      ```sh
      # 1. 使用一次性令牌完成节点注册
      docker run --rm -v /etc/saillet-agent:/etc/saillet-agent -v /var/lib/saillet-agent:/var/lib/saillet-agent \
-       jamesshuai/saillet-agent:v0.1.1 enroll --config /etc/saillet-agent/agent.json --token '<sab_...>'
+       jamesshuai/saillet-agent:v0.1.2 enroll --config /etc/saillet-agent/agent.json --token '<sab_...>'
 
      # 2. 常驻启动节点代理
      docker run -d --name saillet-agent --restart unless-stopped \
        -v /etc/saillet-agent:/etc/saillet-agent -v /var/lib/saillet-agent:/var/lib/saillet-agent \
        -v /var/run/docker.sock:/var/run/docker.sock \
-       jamesshuai/saillet-agent:v0.1.1 serve --config /etc/saillet-agent/agent.json
+       jamesshuai/saillet-agent:v0.1.2 serve --config /etc/saillet-agent/agent.json
      ```
 2. **受管容器登记、端口预留与启停**：
    - 点击 **`+ 登记容器`** 登记目标容器镜像、名称与端口，点击 **`+ 预留端口`** 登记主机端口占用防冲突。
@@ -766,12 +764,12 @@ Saillet 原生提供 **Rancher 风格一键集群与节点编排** 以及加密 
 ### 8.4 Runner 池与 `saillet-runner` CLI（`/settings → Runner 管理`）
 
 1. **控制台池管理**：管理员可在 **「系统设置 → Runner 管理」** 按项目创建受信任 Runner 池（**每并发构建槽位最低推荐资源配置：`4 vCPU / 8 GiB RAM / 40 GiB` 临时工作磁盘**），点击签发 **15 分钟** 一次性注册令牌并生成一键 OpenSSL CSR 请求及兑换脚本。
-2. **使用容器镜像运行 `saillet-runner`**：除直接运行二进制外，也可使用多架构容器镜像 `jamesshuai/saillet-runner:v0.1.1`（或 `ghcr.io/james-shuai/saillet-runner:v0.1.1`），确保将 `0600` 配置文件与 TLS 密钥目录（`/etc/saillet-runner`）挂载在工作目录（`/var/lib/saillet-runner`）之外：
+2. **使用容器镜像运行 `saillet-runner`**：除直接运行二进制外，也可使用多架构容器镜像 `jamesshuai/saillet-runner:v0.1.2`（或 `ghcr.io/james-shuai/saillet-runner:v0.1.2`），确保将 `0600` 配置文件与 TLS 密钥目录（`/etc/saillet-runner`）挂载在工作目录（`/var/lib/saillet-runner`）之外：
    ```sh
    docker run --rm \
      -v /etc/saillet-runner:/etc/saillet-runner:ro \
      -v /var/lib/saillet-runner:/var/lib/saillet-runner \
-     jamesshuai/saillet-runner:v0.1.1 check --config /etc/saillet-runner/runner.json
+     jamesshuai/saillet-runner:v0.1.2 check --config /etc/saillet-runner/runner.json
    ```
 3. **`saillet-runner` 全部命令对照**：
 

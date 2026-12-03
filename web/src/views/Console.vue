@@ -9,49 +9,22 @@ import {
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
-import { Sun, Moon } from "lucide-vue-next";
+import {
+  ChevronDown,
+  Globe,
+  KeyRound,
+  LogOut,
+  Moon,
+  Sun,
+} from "lucide-vue-next";
 import { useSession } from "../stores/session";
 import { request } from "../api/client";
 import Icon from "../components/Icon.vue";
 import BrandMark from "../components/BrandMark.vue";
 import Badge from "../components/Badge.vue";
-import { isZh, t, toggleLocale } from "../utils/i18n";
-import { theme, toggleTheme } from "../utils/theme";
+import { isZh, setLocale, t } from "../utils/i18n";
+import { setTheme, theme } from "../utils/theme";
 import { tRole } from "../utils/labels";
-
-const ENV_STORAGE_KEY = "saillet_selected_env";
-const RESOURCE_STORAGE_KEY = "saillet_selected_resource";
-const VALID_ENVS = ["all", "test", "production"] as const;
-const VALID_RESOURCES = ["all", "docker", "kubernetes"] as const;
-
-type EnvFilter = (typeof VALID_ENVS)[number];
-type ResourceFilter = (typeof VALID_RESOURCES)[number];
-
-function readSavedFilter<T extends string>(
-  key: string,
-  allowed: readonly T[],
-  fallback: T,
-): T {
-  if (typeof window === "undefined") return fallback;
-  try {
-    const saved = window.localStorage.getItem(key);
-    if (saved && (allowed as readonly string[]).includes(saved)) {
-      return saved as T;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return fallback;
-}
-
-function writeSavedFilter(key: string, value: string) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // ignore storage errors
-  }
-}
 
 const PersonalTokens = defineAsyncComponent(
   () => import("../components/PersonalTokens.vue"),
@@ -65,18 +38,14 @@ const route = useRoute(),
   s = useSession(),
   page = computed(() => route.path.split("/")[1] || "dashboard"),
   query = ref(""),
-  environment = ref<EnvFilter>(
-    readSavedFilter(ENV_STORAGE_KEY, VALID_ENVS, "all"),
-  ),
-  resource = ref<ResourceFilter>(
-    readSavedFilter(RESOURCE_STORAGE_KEY, VALID_RESOURCES, "all"),
-  ),
   collapsed = ref(false),
   online = ref(navigator.onLine),
   error = ref(""),
   stats = ref<any>({}),
   busy = ref(false),
   personalTokensOpen = ref(false),
+  userMenuOpen = ref(false),
+  userMenuRef = ref<HTMLElement | null>(null),
   globalSearch = ref<HTMLInputElement | null>(null),
   mobile = ref(window.innerWidth <= 760);
 
@@ -128,7 +97,27 @@ const currentTitle = computed(
     const r = s.user?.role;
     if (!r) return t("平台成员", "Member");
     return tRole(r);
-  });
+  }),
+  avatarInitial = computed(
+    () =>
+      s.user?.display_name?.slice(0, 1) ||
+      s.user?.username?.slice(0, 1)?.toUpperCase() ||
+      "A",
+  );
+function handleUserMenuOutside(event: MouseEvent) {
+  if (
+    userMenuOpen.value &&
+    userMenuRef.value &&
+    !userMenuRef.value.contains(event.target as Node)
+  ) {
+    userMenuOpen.value = false;
+  }
+}
+function handleUserMenuEscape(event: KeyboardEvent) {
+  if (event.key === "Escape" && userMenuOpen.value) {
+    userMenuOpen.value = false;
+  }
+}
 function go(target: string) {
   router.push(target === "dashboard" ? "/" : "/" + target);
 }
@@ -183,20 +172,6 @@ function network() {
   online.value = navigator.onLine;
 }
 watch(
-  environment,
-  (val) => {
-    writeSavedFilter(ENV_STORAGE_KEY, val);
-  },
-  { flush: "sync" },
-);
-watch(
-  resource,
-  (val) => {
-    writeSavedFilter(RESOURCE_STORAGE_KEY, val);
-  },
-  { flush: "sync" },
-);
-watch(
   () => s.projectId,
   (next, prev) => {
     if (prev && next && prev !== next) {
@@ -208,6 +183,7 @@ watch(
 watch(page, () => {
   query.value = "";
   collapsed.value = false;
+  userMenuOpen.value = false;
 });
 onMounted(() => {
   load();
@@ -216,6 +192,8 @@ onMounted(() => {
   window.addEventListener("saillet:unauthenticated", sessionExpired);
   window.addEventListener("online", network);
   window.addEventListener("offline", network);
+  document.addEventListener("click", handleUserMenuOutside);
+  document.addEventListener("keydown", handleUserMenuEscape);
 });
 onUnmounted(() => {
   window.removeEventListener("resize", resize);
@@ -223,6 +201,8 @@ onUnmounted(() => {
   window.removeEventListener("saillet:unauthenticated", sessionExpired);
   window.removeEventListener("online", network);
   window.removeEventListener("offline", network);
+  document.removeEventListener("click", handleUserMenuOutside);
+  document.removeEventListener("keydown", handleUserMenuEscape);
 });
 </script>
 <template>
@@ -256,30 +236,6 @@ onUnmounted(() => {
             :value="p.id"
           />
         </el-select>
-        <el-select
-          v-model="environment"
-          class="topbar-select"
-          :aria-label="t('环境范围', 'Environment scope')"
-        >
-          <el-option :label="t('全部环境', 'All Environments')" value="all" />
-          <el-option :label="t('测试环境', 'Testing')" value="test" />
-          <el-option :label="t('生产环境', 'Production')" value="production" />
-        </el-select>
-        <el-select
-          v-model="resource"
-          class="topbar-select"
-          :aria-label="t('资源范围', 'Resource scope')"
-        >
-          <el-option :label="t('全部资源', 'All Resources')" value="all" />
-          <el-option
-            :label="t('Docker 容器', 'Docker Containers')"
-            value="docker"
-          />
-          <el-option
-            :label="t('Kubernetes 集群', 'Kubernetes Clusters')"
-            value="kubernetes"
-          />
-        </el-select>
       </div>
       <div class="global-search">
         <Icon name="Search" :size="16" /><input
@@ -306,126 +262,141 @@ onUnmounted(() => {
           <Icon name="ClipboardCheck" />
         </button>
       </el-tooltip>
-      <el-tooltip
-        :content="
-          t(
-            theme === 'dark' ? '切换至浅色模式' : '切换至深色模式',
-            theme === 'dark'
-              ? 'Switch to light theme'
-              : 'Switch to dark theme',
-          )
-        "
-        placement="bottom"
-      >
+      <div ref="userMenuRef" class="user-menu-wrap">
         <button
           type="button"
-          class="icon-button"
-          :aria-label="
-            t(
-              theme === 'dark' ? '切换至浅色模式' : '切换至深色模式',
-              theme === 'dark'
-                ? 'Switch to light theme'
-                : 'Switch to dark theme',
-            )
-          "
-          @click="toggleTheme"
+          class="avatar-pill"
+          :class="{ open: userMenuOpen }"
+          :aria-expanded="userMenuOpen"
+          aria-haspopup="menu"
+          :aria-label="t('用户菜单', 'User menu')"
+          @click.stop="userMenuOpen = !userMenuOpen"
         >
-          <Sun
-            v-if="theme === 'dark'"
-            :size="16"
-            :stroke-width="1.65"
+          <span class="avatar-pill-circle">{{ avatarInitial }}</span>
+          <span class="avatar-pill-name">{{
+            s.user?.username || s.user?.display_name || "admin"
+          }}</span>
+          <ChevronDown
+            :size="13"
+            class="avatar-pill-chevron"
             aria-hidden="true"
           />
-          <Moon v-else :size="16" :stroke-width="1.65" aria-hidden="true" />
         </button>
-      </el-tooltip>
-      <el-tooltip
-        :content="
-          t(
-            'Switch to English / 切换到英文',
-            '切换到简体中文 / Switch to Chinese',
-          )
-        "
-        placement="bottom"
-      >
-        <button
-          type="button"
-          class="icon-button"
-          style="
-            width: auto;
-            min-width: 30px;
-            padding: 0 8px;
-            gap: 4px;
-            font-size: 11px;
-            font-weight: 600;
-          "
-          :aria-label="
-            t(
-              'Switch to English / 切换到英文',
-              '切换到简体中文 / Switch to Chinese',
-            )
-          "
-          @click="toggleLocale"
+        <div
+          v-if="userMenuOpen"
+          class="user-menu-panel"
+          role="menu"
+          @click.stop
         >
-          <Icon name="Globe" :size="14" />
-          <span>{{ isZh ? "EN" : "中" }}</span>
-        </button>
-      </el-tooltip>
-      <el-dropdown trigger="click">
-        <el-tooltip
-          :content="
-            (s.user?.display_name ||
-              s.user?.username ||
-              t('当前用户', 'Current User')) +
-            ' · ' +
-            currentUserRoleLabel
-          "
-          placement="bottom"
-        >
-          <button class="avatar" :aria-label="t('用户菜单', 'User menu')">
-            {{
-              s.user?.display_name?.slice(0, 1) ||
-              s.user?.username?.slice(0, 1)?.toUpperCase() ||
-              "A"
-            }}
-          </button>
-        </el-tooltip>
-        <template #dropdown>
-          <el-dropdown-menu>
-            <el-dropdown-item disabled>
-              <span class="inline" style="gap: 8px">
-                <strong>{{
-                  s.user?.display_name ||
-                  s.user?.username ||
-                  t("当前用户", "Current User")
-                }}</strong>
-                <Badge
-                  :text="currentUserRoleLabel"
-                  :tone="s.user?.role === 'system_admin' ? 'primary' : 'muted'"
-                />
-              </span>
-            </el-dropdown-item>
-            <el-dropdown-item divided @click="personalTokensOpen = true">{{
-              t("个人访问令牌与 SSH 公钥", "Access Tokens & SSH Keys")
-            }}</el-dropdown-item>
-            <el-dropdown-item>
-              <a
-                href="https://github.com/James-shuai/saillet"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="dropdown-ext-link"
+          <div class="user-menu-header">
+            <div class="user-menu-identity">
+              <strong>{{
+                s.user?.display_name ||
+                s.user?.username ||
+                t("当前用户", "Current User")
+              }}</strong>
+              <span v-if="s.user?.username">{{ s.user.username }}</span>
+            </div>
+            <Badge
+              :text="currentUserRoleLabel"
+              :tone="s.user?.role === 'system_admin' ? 'primary' : 'muted'"
+            />
+          </div>
+          <div class="user-menu-divider" />
+          <div class="user-menu-row">
+            <span class="user-menu-row-label">
+              <Moon :size="13" aria-hidden="true" />
+              <span>{{ t("主题", "Theme") }}</span>
+            </span>
+            <div class="user-menu-segmented" role="group" :aria-label="t('主题切换', 'Theme selector')">
+              <button
+                type="button"
+                class="user-menu-seg-btn"
+                :class="{ active: theme === 'light' }"
+                @click="setTheme('light')"
               >
-                <Icon name="Github" :size="14" />
-                <span>{{ t("GitHub 仓库", "GitHub Repository") }}</span>
-                <Icon name="ArrowUpRight" :size="13" />
-              </a>
-            </el-dropdown-item>
-            <el-dropdown-item divided @click="logout">{{
-              t("退出登录", "Sign Out")
-            }}</el-dropdown-item>
-          </el-dropdown-menu>
-        </template>
-      </el-dropdown>
+                <Sun :size="12" aria-hidden="true" />
+                <span>{{ t("浅色", "Light") }}</span>
+              </button>
+              <button
+                type="button"
+                class="user-menu-seg-btn"
+                :class="{ active: theme === 'dark' }"
+                @click="setTheme('dark')"
+              >
+                <Moon :size="12" aria-hidden="true" />
+                <span>{{ t("深色", "Dark") }}</span>
+              </button>
+            </div>
+          </div>
+          <div class="user-menu-row">
+            <span class="user-menu-row-label">
+              <Globe :size="13" aria-hidden="true" />
+              <span>{{ t("语言", "Language") }}</span>
+            </span>
+            <div class="user-menu-segmented" role="group" :aria-label="t('语言切换', 'Language selector')">
+              <button
+                type="button"
+                class="user-menu-seg-btn"
+                :class="{ active: isZh }"
+                @click="setLocale('zh-CN')"
+              >
+                中文
+              </button>
+              <button
+                type="button"
+                class="user-menu-seg-btn"
+                :class="{ active: !isZh }"
+                @click="setLocale('en-US')"
+              >
+                EN
+              </button>
+            </div>
+          </div>
+          <div class="user-menu-divider" />
+          <button
+            type="button"
+            class="user-menu-item"
+            role="menuitem"
+            @click="
+              userMenuOpen = false;
+              personalTokensOpen = true;
+            "
+          >
+            <KeyRound :size="14" aria-hidden="true" />
+            <span>{{
+              t("个人访问令牌与 SSH 公钥", "Access Tokens & SSH Keys")
+            }}</span>
+          </button>
+          <a
+            href="https://github.com/James-shuai/saillet"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="user-menu-item user-menu-ext"
+            role="menuitem"
+            @click="userMenuOpen = false"
+          >
+            <span class="user-menu-ext-left">
+              <Icon name="Github" :size="14" />
+              <span>{{ t("GitHub 仓库", "GitHub Repository") }}</span>
+            </span>
+            <Icon name="ArrowUpRight" :size="13" />
+          </a>
+          <div class="user-menu-divider" />
+          <button
+            type="button"
+            class="user-menu-item danger"
+            role="menuitem"
+            @click="
+              userMenuOpen = false;
+              logout();
+            "
+          >
+            <LogOut :size="14" aria-hidden="true" />
+            <span>{{ t("退出登录", "Sign Out") }}</span>
+          </button>
+        </div>
+      </div>
     </header>
     <aside class="sidebar" :inert="mobile && !collapsed">
       <nav :aria-label="t('主导航', 'Primary navigation')">
@@ -445,7 +416,7 @@ onUnmounted(() => {
           online
             ? t("平台工作空间", "Platform Online")
             : t("网络已断开", "Network Offline")
-        }}<span class="version">v0.1.1</span>
+        }}<span class="version">v0.1.2</span>
       </div>
     </aside>
     <main class="main">
@@ -460,9 +431,6 @@ onUnmounted(() => {
       <div class="breadcrumb">
         <span>{{ currentGroup }}</span
         ><Icon name="ChevronRight" :size="12" /><span>{{ currentTitle }}</span>
-        <span class="mode-label">
-          <span class="status-dot" />{{ t("实际控制台", "Live Console") }}
-        </span>
       </div>
       <div v-if="error" class="notice danger" role="alert">
         {{ error }}
@@ -470,41 +438,10 @@ onUnmounted(() => {
           {{ t("重试", "Retry") }}
         </button>
       </div>
-      <div
-        v-if="environment !== 'all' || resource !== 'all'"
-        class="scope-note"
-      >
-        {{ t("当前范围：", "Scope: ")
-        }}{{
-          environment === "all"
-            ? t("全部环境", "All Environments")
-            : environment === "production"
-              ? t("生产环境", "Production")
-              : t("测试环境", "Testing")
-        }}
-        ·
-        {{
-          resource === "all"
-            ? t("全部资源", "All Resources")
-            : resource === "docker"
-              ? t("Docker 容器", "Docker Containers")
-              : t("Kubernetes 集群", "Kubernetes Clusters")
-        }}<button
-          class="text-button"
-          @click="
-            environment = 'all';
-            resource = 'all';
-          "
-        >
-          {{ t("重置", "Reset") }}
-        </button>
-      </div>
       <Dashboard
         v-if="page === 'dashboard'"
         :stats="stats"
         :search="query"
-        :environment="environment"
-        :resource="resource"
         @navigate="go"
       /><Delivery
         v-else-if="
@@ -515,7 +452,6 @@ onUnmounted(() => {
         :key="page + s.projectId"
         :page="page"
         :search="query"
-        :environment="environment"
         @navigate="go"
         @tokens="personalTokensOpen = true"
       /><Infrastructure
@@ -523,7 +459,6 @@ onUnmounted(() => {
         :key="page"
         :page="page"
         :search="query"
-        :resource="resource"
         @navigate="go"
       /><Administration
         v-else

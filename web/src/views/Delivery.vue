@@ -17,7 +17,6 @@ import { t } from "../utils/i18n";
 const props = defineProps<{
   page: string;
   search: string;
-  environment?: string;
 }>();
 const emit = defineEmits<{ navigate: [page: string]; tokens: [] }>();
 const s = useSession();

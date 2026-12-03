@@ -118,100 +118,7 @@ const settingsTabs = computed(() => [
   ...(admin.value ? [["runners", t("Runner 管理", "Runners")]] : []),
   ...(admin.value ? [["delivery_mgmt", t("备份与离线包", "Backups & Offline")]] : []),
   ["compatibility", t("版本与兼容性", "Compatibility")],
-  ["delivery", t("交付状态", "Delivery Status")],
 ]);
-const deliveryMilestones = computed(() => {
-  const c = capabilities.value || {};
-  const flags = compatibility.value?.flags || {};
-  const g1Ready = !!(
-    c.local_auth &&
-    c.project_management &&
-    c.audit &&
-    c.oidc &&
-    c.five_dim_policies &&
-    c.git_smart_http
-  );
-  const g2Ready = !!(
-    c.merge_requests &&
-    c.external_webhooks &&
-    c.pipeline_dag_v2 &&
-    c.registry_governance &&
-    c.applications_releases &&
-    c.clusters_governance
-  );
-  return [
-    {
-      code: "G0",
-      title: t("工程基线", "Engineering Baseline"),
-      status: flags.G0_frozen ? t("已冻结", "Frozen") : t("代码基线完成", "Code Baseline Ready"),
-      tone: flags.G0_frozen ? "success" : "primary",
-      detail: flags.G0_frozen
-        ? t("协议、迁移、版本锁与外部依赖摘要均已冻结", "Protocols, migrations, version locks, and external digests are frozen")
-        : t(
-            "已完成双库迁移、OpenAPI 接口规范与 Go/npm 依赖锁定",
-            "Dual-DB migrations, OpenAPI schema, and Go/npm dependency locks complete",
-          ),
-    },
-    {
-      code: "G1",
-      title: t("平台基础", "Platform Foundation"),
-      status: flags.G1_complete
-        ? t("已完成", "Completed")
-        : g1Ready
-          ? t("功能已就绪", "Ready")
-          : t("进行中", "In Progress"),
-      tone: flags.G1_complete || g1Ready ? "success" : "warning",
-      detail: t(
-        "已完成本地身份、OIDC、团队与 5 维资源策略、准入校验、审计日志及内置 Git（HTTP / SSH）",
-        "Local auth, OIDC, teams, 5D policies, admission checks, audits, and built-in Git (HTTP / SSH) implemented",
-      ),
-    },
-    {
-      code: "G2",
-      title: t("业务模块", "Core Modules"),
-      status: flags.F01_to_F12_complete
-        ? t("已完成", "Completed")
-        : g2Ready
-          ? t("控制面已完成", "Control Plane Ready")
-          : t("进行中", "In Progress"),
-      tone: flags.F01_to_F12_complete
-        ? "success"
-        : g2Ready
-          ? "primary"
-          : "warning",
-      detail: t(
-        "已完成 MR / 分支保护、Webhooks、模板与 v2 DAG、OCI 网关与配额账本、Runner / Agent mTLS 协议及 Docker / K8s 三模治理",
-        "MRs / branch rules, Webhooks, v2 DAG templates, OCI gateway & quota, Runner/Agent mTLS, and Docker/K8s governance complete",
-      ),
-    },
-    {
-      code: "G3",
-      title: t("全链路联调", "E2E Integration"),
-      status: flags.F01_to_F12_complete
-        ? t("已通过", "Passed")
-        : t("控制面就绪", "Control Plane Ready"),
-      tone: flags.F01_to_F12_complete ? "success" : "primary",
-      detail: t(
-        "已打通代码托管、流水线构建（BuildKit）、OCI 镜像仓库、按 digest 直接发布 / 回滚与 K8s / Docker 运行态运维及日志",
-        "End-to-end Git hosting, BuildKit pipelines, OCI registry, direct digest release/rollback, and K8s/Docker live ops & logs",
-      ),
-    },
-    {
-      code: "G4",
-      title: t("交付验收", "Delivery Acceptance"),
-      status: flags.A01_to_A21_verified
-        ? t("已放行", "Released")
-        : c.backup_restore && c.offline_package_verify
-          ? t("核心能力就绪 · 支持目标机验收", "Core Ready · Target Verification Supported")
-          : t("待完成", "Pending"),
-      tone: flags.A01_to_A21_verified ? "success" : "warning",
-      detail: t(
-        "已支持单机快照备份 / 恢复演练、Ed25519 离线包验签与密钥轮换重加密",
-        "Snapshot backup/restore drill, Ed25519 offline package verification, and key rotation re-encryption supported",
-      ),
-    },
-  ];
-});
 function displayRole(r?: string | null): string {
   if (!r) return "—";
   const key = String(r).trim().toLowerCase();
@@ -1553,33 +1460,6 @@ onMounted(() => load());
       </div>
       <div class="notice warning mt">
         {{ t("开发依赖锁定不等于生产兼容性认证。未执行的外部环境验收不会显示为已通过。", "Dev dependency locks are not production compatibility certification. Unverified external acceptance tests are never marked as passed.") }}
-      </div>
-    </section>
-    <section v-else class="panel detail-body">
-      <div class="ui-toolbar">
-        <div>
-          <h2>{{ t("交付状态", "Delivery Status") }}</h2>
-          <p class="form-hint">
-            {{ t("以下里程碑状态依据实时", "Milestone statuses are computed live from") }}
-            <code>/api/v1/system/capabilities</code> {{ t("与", "and") }}
-            <code>deploy/release-status.json</code>{{ t(" 计算展示。", ".") }}
-          </p>
-        </div>
-        <button class="btn small" @click="load()">
-          <Icon name="RefreshCw" :size="14" />{{ t("刷新状态", "Refresh Status") }}
-        </button>
-      </div>
-      <div class="milestones">
-        <div v-for="m in deliveryMilestones" :key="m.code">
-          <span>{{ m.code }}</span>
-          <div style="flex: 1">
-            <div class="milestone-row">
-              <b>{{ m.title }}</b>
-              <Badge :text="m.status" :tone="m.tone" />
-            </div>
-            <p>{{ m.detail }}</p>
-          </div>
-        </div>
       </div>
     </section></template
   >
